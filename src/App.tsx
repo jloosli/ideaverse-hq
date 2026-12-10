@@ -77,6 +77,11 @@ export default function App() {
     return () => clearInterval(t)
   }, [runs, refreshRuns])
 
+  // Skills and manual edits add daily-note links, so read efforts again each time the tab opens.
+  useEffect(() => {
+    if (view === 'efforts') source.efforts().then(setEfforts, () => {})
+  }, [view])
+
   const loadHistory = useCallback((skillId: string) => source.runs(skillId), [])
 
   const pin = async (skill: Skill, pinned: boolean) => {

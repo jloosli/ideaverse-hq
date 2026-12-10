@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { History, LoaderCircle, Pin, PinOff, Play, SquareTerminal } from 'lucide-react'
 import { RunList, RunStatusIcon } from '@/components/RunList'
 import { Badge } from '@/components/ui/badge'
@@ -17,27 +17,32 @@ type Props = {
 }
 
 export function SkillsView({ skills, runs, loadHistory, onRun, onPin }: Props) {
-  const [history, setHistory] = useState<Record<string, Run[]>>({})
+  // A skill's history: its runs once loaded, 'failed' when the request failed, missing while it loads.
+  const [history, setHistory] = useState<Record<string, Run[] | 'failed'>>({})
   const [open, setOpen] = useState<string | null>(null)
 
+  // Reload only when the skill list or a run's status changes, not on every poll or pin.
+  const skillIds = useMemo(() => skills.map((s) => s.id).join('\n'), [skills])
+  const runStates = useMemo(() => runs.map((r) => `${r.id}:${r.status}`).join('\n'), [runs])
   useEffect(() => {
     let current = true
-    // Each card keeps its own result; a card whose request fails falls back to the latest runs of every skill.
-    for (const s of skills) {
-      loadHistory(s.id).then(
-        (list) => current && setHistory((h) => ({ ...h, [s.id]: list })),
-        () => {},
+    // Each card keeps its own result, so one failed request affects only its card.
+    for (const id of skillIds.split('\n').filter(Boolean)) {
+      loadHistory(id).then(
+        (list) => current && setHistory((h) => ({ ...h, [id]: list })),
+        () => current && setHistory((h) => ({ ...h, [id]: h[id] && h[id] !== 'failed' ? h[id] : 'failed' })),
       )
     }
     return () => {
       current = false
     }
-  }, [skills, runs, loadHistory])
+  }, [skillIds, runStates, loadHistory])
 
   // The latest runs of every skill are fresher than a history that hasn't reloaded yet, so they win by run id.
   const runsOf = (id: string) => {
     const latest = runs.filter((r) => r.skillId === id)
-    const older = (history[id] ?? []).filter((r) => !latest.some((l) => l.id === r.id))
+    const loaded = history[id]
+    const older = (Array.isArray(loaded) ? loaded : []).filter((r) => !latest.some((l) => l.id === r.id))
     return [...latest, ...older].sort((a, b) => b.startedAt.localeCompare(a.startedAt))
   }
 
@@ -47,6 +52,7 @@ export function SkillsView({ skills, runs, loadHistory, onRun, onPin }: Props) {
       {skills.map((s) => {
         const list = runsOf(s.id)
         const last = list[0]
+        const loaded = history[s.id]
         const running = last?.status === 'running'
         return (
           <Card key={s.id}>
@@ -64,6 +70,10 @@ export function SkillsView({ skills, runs, loadHistory, onRun, onPin }: Props) {
                     <RunStatusIcon status={last.status} />
                     Last run {fmtWhen(last.startedAt)} · {last.status}
                   </>
+                ) : loaded === undefined ? (
+                  'Loading runs…'
+                ) : loaded === 'failed' ? (
+                  "Couldn't load runs"
                 ) : s.mode === 'terminal' ? (
                   'Runs in the terminal; no run log'
                 ) : (

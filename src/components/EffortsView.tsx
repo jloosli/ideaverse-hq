@@ -15,7 +15,7 @@ export function EffortsView({ efforts }: { efforts: Effort[] }) {
           <CardHeader>
             <CardTitle>{g.folder}</CardTitle>
           </CardHeader>
-          <CardContent>
+          <CardContent className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead className="text-left text-muted-foreground">
                 <tr>

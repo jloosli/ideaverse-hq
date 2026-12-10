@@ -1,22 +1,24 @@
-import { readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
+import { readFile, realpath, rename, rm, stat, writeFile } from 'node:fs/promises'
 import type { Skill, SkillMode } from '../src/data/types'
 
 export const CONFIG_FILE = 'config.local.json'
 
 /**
  * config.local.json, read and rewritten by pinning. A write goes to a temp file with the config's own
- * permissions, renamed over it, so a crash can't leave it half written and a private file stays private.
+ * permissions, renamed over the file (the link's target, when it is a symlink), so a crash can't leave it half written and a private file stays private.
  */
 export const localConfigFile = {
   read: () => readFile(CONFIG_FILE, 'utf8'),
   async write(text: string) {
-    const tmp = `${CONFIG_FILE}.tmp`
-    const { mode } = await stat(CONFIG_FILE)
+    // Rewrite the file a symlinked config points to, not the link.
+    const target = await realpath(CONFIG_FILE)
+    const tmp = `${target}.tmp`
+    const { mode } = await stat(target)
     try {
       // mode only applies to a new file, so clear any copy a crash left behind.
       await rm(tmp, { force: true })
       await writeFile(tmp, text, { mode: mode & 0o777 })
-      await rename(tmp, CONFIG_FILE)
+      await rename(tmp, target)
     } catch (err) {
       await rm(tmp, { force: true })
       throw err
