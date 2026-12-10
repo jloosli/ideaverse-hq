@@ -60,6 +60,16 @@ The server checks both at startup and exits with a message if one is wrong. It s
 
 The skill buttons and the ⌘K list show the skills from `config.local.json`.
 
+## What the server reads from the vault
+
+The server re-reads the vault on every request. "Today" is the local date on the machine running the server.
+
+- **Big Things Today**: the open tasks (`- [ ]`) under `headings.commitments` in today's daily note. A trailing `(from: …)` becomes the item's source.
+- **Open commitments**: open tasks under that heading in every daily note dated on or after `commitmentsSince`. `- [x]` (done) and `- [-]` (dropped) are closed.
+- **Meetings today**: one per subheading under `headings.meetings`, or one per list item when there are none. A leading time (`09:00 Standup`, `2:30 pm – Review`) becomes the start time. When today's note doesn't exist yet the card shows "not processed yet".
+- **Daily note**: `coveredThrough` and the number of `pendingTranscripts` from `noteStatusFile`. A missing file reads as not processed.
+- **Efforts**: every note directly inside `effortFolders`. `rank` comes from frontmatter. A daily note touches an effort when it has a `[[wikilink]]` to the effort's filename or one of its `aliases`; links in code don't count.
+
 ## Stack
 
 Vite, React, TypeScript, Tailwind, shadcn/ui, cmdk.

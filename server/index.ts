@@ -4,6 +4,7 @@ import { CONFIG_FILE, ConfigError, loadConfig } from './config'
 import { startServer } from './listen'
 import { configuredSource } from './configuredSource'
 import { apiPort } from './port'
+import { vaultSource } from './vaultSource'
 
 if (existsSync('.env')) process.loadEnvFile('.env')
 
@@ -24,6 +25,6 @@ try {
   process.exit(1)
 }
 
-// Skills come from config. The other endpoints return sample values until the server reads the vault.
-const server = await startServer({ source: configuredSource(sampleSource, config.skills), port })
+// Today and Efforts come from the vault and skills from config. Runs are still sample values.
+const server = await startServer({ source: configuredSource({ ...sampleSource, ...vaultSource(config) }, config.skills), port })
 console.log(`API listening on http://${server.address}:${server.port}`)

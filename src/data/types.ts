@@ -5,7 +5,7 @@ export type Commitment = {
 
 export type Meeting = {
   title: string
-  start: string // ISO time
+  start?: string // ISO time, when the meeting entry gives one
 }
 
 export type NoteStatus = {
@@ -44,6 +44,7 @@ export type Effort = {
 
 export type Today = {
   date: string
+  noteExists: boolean // false until today's daily note has been written
   openCommitments: number
   addedToday: number
   bigThings: Commitment[]

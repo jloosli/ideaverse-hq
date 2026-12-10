@@ -8,7 +8,7 @@ import { SkillPanel } from '@/components/SkillPanel'
 import { StatCard } from '@/components/StatCard'
 import { Button } from '@/components/ui/button'
 import { source } from '@/data/source'
-import type { Effort, Run, Skill, Today } from '@/data/types'
+import type { Effort, Meeting, Run, Skill, Today } from '@/data/types'
 import { fmtDay, fmtTime } from '@/lib/time'
 
 type Loaded = [Today, Skill[], Effort[], Run[]]
@@ -59,7 +59,10 @@ export default function App() {
     }
   }
 
-  const nextMeeting = today?.meetings.find((m) => new Date(m.start) > new Date())
+  // The note lists meetings in any order, so pick the earliest one still ahead.
+  const nextMeeting = today?.meetings
+    .filter((m): m is Meeting & { start: string } => m.start !== undefined && new Date(m.start) > new Date())
+    .reduce<(Meeting & { start: string }) | undefined>((first, m) => (!first || m.start < first.start ? m : first), undefined)
   const stale = efforts.filter((e) => e.daysActive30 === 0).length
 
   return (
@@ -101,8 +104,8 @@ export default function App() {
             <StatCard
               label="Meetings today"
               icon={<CalendarClock className="size-4" />}
-              value={today.meetings.length}
-              detail={nextMeeting ? `next: ${nextMeeting.title} at ${fmtTime(nextMeeting.start)}` : 'none left today'}
+              value={today.noteExists ? today.meetings.length : '—'}
+              detail={!today.noteExists ? 'not processed yet' : nextMeeting ? `next: ${nextMeeting.title} at ${fmtTime(nextMeeting.start)}` : 'none left today'}
               href={today.dailyNoteLink}
             />
             <StatCard

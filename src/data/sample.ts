@@ -10,6 +10,7 @@ const iso = (h: number, m = 0) => {
 
 const today: Today = {
   date: new Date().toISOString(),
+  noteExists: true,
   openCommitments: 23,
   addedToday: 4,
   bigThings: [
