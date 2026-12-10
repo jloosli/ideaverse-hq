@@ -3,14 +3,19 @@ import { ArrowUpRight, CircleCheck, CircleX, LoaderCircle } from 'lucide-react'
 import type { Run } from '@/data/types'
 import { fmtTime, fmtWhen } from '@/lib/time'
 
-export const RunStatusIcon = ({ status }: { status: Run['status'] }) =>
-  status === 'running' ? (
-    <LoaderCircle className="size-4 animate-spin text-primary" />
-  ) : status === 'ok' ? (
-    <CircleCheck className="size-4 text-emerald-400" />
-  ) : (
-    <CircleX className="size-4 text-destructive" />
-  )
+/** The run's status as an icon, with the word for screen readers. */
+export const RunStatusIcon = ({ status }: { status: Run['status'] }) => (
+  <>
+    {status === 'running' ? (
+      <LoaderCircle aria-hidden className="size-4 animate-spin text-primary" />
+    ) : status === 'ok' ? (
+      <CircleCheck aria-hidden className="size-4 text-emerald-400" />
+    ) : (
+      <CircleX aria-hidden className="size-4 text-destructive" />
+    )}
+    <span className="sr-only">{status === 'ok' ? 'succeeded' : status}</span>
+  </>
+)
 
 /** Runs newest first, each with its time, the note it wrote, and the output of a failed run. label names the skill when the list mixes skills. */
 export function RunList({ runs, label }: { runs: Run[]; label?: (skillId: string) => string }) {

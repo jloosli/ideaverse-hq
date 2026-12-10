@@ -22,16 +22,24 @@ export function SkillsView({ skills, runs, loadHistory, onRun, onPin }: Props) {
 
   useEffect(() => {
     let current = true
-    Promise.all(skills.map(async (s) => [s.id, await loadHistory(s.id)] as const)).then(
-      (lists) => current && setHistory(Object.fromEntries(lists)),
-      () => {}, // The cards fall back to the latest runs of every skill.
-    )
+    // Each card keeps its own result; a card whose request fails falls back to the latest runs of every skill.
+    for (const s of skills) {
+      loadHistory(s.id).then(
+        (list) => current && setHistory((h) => ({ ...h, [s.id]: list })),
+        () => {},
+      )
+    }
     return () => {
       current = false
     }
   }, [skills, runs, loadHistory])
 
-  const runsOf = (id: string) => history[id] ?? runs.filter((r) => r.skillId === id)
+  // The latest runs of every skill are fresher than a history that hasn't reloaded yet, so they win by run id.
+  const runsOf = (id: string) => {
+    const latest = runs.filter((r) => r.skillId === id)
+    const older = (history[id] ?? []).filter((r) => !latest.some((l) => l.id === r.id))
+    return [...latest, ...older].sort((a, b) => b.startedAt.localeCompare(a.startedAt))
+  }
 
   if (skills.length === 0) return <p className="text-sm text-muted-foreground">No skills configured. Add them to config.local.json.</p>
   return (
@@ -62,7 +70,7 @@ export function SkillsView({ skills, runs, loadHistory, onRun, onPin }: Props) {
                   'Never run'
                 )}
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <Button size="sm" disabled={running} onClick={() => onRun(s)}>
                   {running ? <LoaderCircle className="animate-spin" /> : s.mode === 'terminal' ? <SquareTerminal /> : <Play />}
                   {s.mode === 'terminal' ? 'Open' : 'Run'}

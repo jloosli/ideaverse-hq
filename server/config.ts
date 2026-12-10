@@ -1,14 +1,26 @@
-import { readFile, rename, writeFile } from 'node:fs/promises'
+import { readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import type { Skill, SkillMode } from '../src/data/types'
 
 export const CONFIG_FILE = 'config.local.json'
 
-/** config.local.json, read and rewritten by pinning. A write goes to a temp file renamed over, so a crash can't leave it half written. */
+/**
+ * config.local.json, read and rewritten by pinning. A write goes to a temp file with the config's own
+ * permissions, renamed over it, so a crash can't leave it half written and a private file stays private.
+ */
 export const localConfigFile = {
   read: () => readFile(CONFIG_FILE, 'utf8'),
   async write(text: string) {
-    await writeFile(`${CONFIG_FILE}.tmp`, text)
-    await rename(`${CONFIG_FILE}.tmp`, CONFIG_FILE)
+    const tmp = `${CONFIG_FILE}.tmp`
+    const { mode } = await stat(CONFIG_FILE)
+    try {
+      // mode only applies to a new file, so clear any copy a crash left behind.
+      await rm(tmp, { force: true })
+      await writeFile(tmp, text, { mode: mode & 0o777 })
+      await rename(tmp, CONFIG_FILE)
+    } catch (err) {
+      await rm(tmp, { force: true })
+      throw err
+    }
   },
 }
 

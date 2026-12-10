@@ -13,8 +13,8 @@ export default defineConfig({
   server: {
     host: '127.0.0.1',
     // Vite serves any file under the project root. Keep its default deny list and add the local config,
-    // which holds the vault layout and skill prompts.
-    fs: { deny: ['.env', '.env.*', '*.{crt,pem}', '**/.git/**', 'config.local.json'] },
+    // which holds the vault layout and skill prompts, and the temp copy pinning writes.
+    fs: { deny: ['.env', '.env.*', '*.{crt,pem}', '**/.git/**', 'config.local.json', 'config.local.json.tmp'] },
     // ws: the terminal tab's sessions are WebSockets under /api/terminal.
     proxy: { '/api': { target: `http://127.0.0.1:${apiPort()}`, ws: true } },
   },
