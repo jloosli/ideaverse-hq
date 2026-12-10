@@ -15,6 +15,27 @@
       {
         "allowConstantExport": true
       }
+    ],
+    "no-restricted-imports": [
+      "error",
+      {
+        "paths": [
+          {
+            "name": "gray-matter",
+            "message": "Use parseNote from server/markdown.ts: it turns off gray-matter's JavaScript engine, which would eval ---js frontmatter."
+          }
+        ]
+      }
     ]
-  }
+  },
+  "overrides": [
+    {
+      "files": [
+        "server/markdown.ts"
+      ],
+      "rules": {
+        "no-restricted-imports": "off"
+      }
+    }
+  ]
 }
