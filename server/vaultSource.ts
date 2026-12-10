@@ -1,0 +1,145 @@
+import { readdir, readFile } from 'node:fs/promises'
+import path from 'node:path'
+import type { RootContent } from 'mdast'
+import { toString } from 'mdast-util-to-string'
+import type { Commitment, DataSource, Effort, Meeting, NoteStatus, Today } from '../src/data/types'
+import type { Config } from './config'
+import { dailyNotePath, readDailyNotes } from './dailyNotes'
+import { addDays, atTime, type Day, localDay, startOfDay } from './dates'
+import { itemText, parseNote, section, type Task, tasks, wikilinkTargets } from './markdown'
+
+export type VaultConfig = Omit<Config, 'skills'>
+export type Clock = () => Date
+
+const FROM = /\s*\(from:\s*([^()]*)\)\s*$/
+
+function toCommitment(t: Task): Commitment {
+  const m = FROM.exec(t.text)
+  return m ? { text: t.text.slice(0, m.index).trim(), source: m[1].trim() } : { text: t.text, source: '' }
+}
+
+export const obsidianLink = (vaultName: string, file: string) =>
+  `obsidian://open?vault=${encodeURIComponent(vaultName)}&file=${encodeURIComponent(file)}`
+
+// "09:00 Standup", "2:30 pm – Review", "09:00-09:30: Planning"
+const TIMED = /^(\d{1,2}):(\d{2})\s*([ap]\.?m\.?)?(?:\s*[-–—]\s*\d{1,2}:\d{2}\s*(?:[ap]\.?m\.?)?)?(?:\s*[-–—:|]\s*|\s+)(.+)$/i
+
+function toMeeting(entry: string, day: Day): Meeting {
+  const m = TIMED.exec(entry)
+  if (!m) return { title: entry }
+  let hours = Number(m[1])
+  const minutes = Number(m[2])
+  const meridiem = m[3]?.[0].toLowerCase()
+  if (meridiem === 'p' && hours < 12) hours += 12
+  if (meridiem === 'a' && hours === 12) hours = 0
+  if (hours > 23 || minutes > 59) return { title: entry }
+  return { title: m[4].trim(), start: atTime(day, hours, minutes) }
+}
+
+/** One meeting per subheading under the meetings heading, or per list item when there are no subheadings. */
+function meetings(blocks: RootContent[], day: Day): Meeting[] {
+  const headings = blocks.filter((n) => n.type === 'heading')
+  const entries = headings.length > 0
+    ? headings.map((h) => toString(h))
+    : blocks.flatMap((n) => (n.type === 'list' ? n.children.map(itemText) : []))
+  return entries.map((e) => e.trim()).filter(Boolean).map((e) => toMeeting(e, day))
+}
+
+async function noteStatus(file: string): Promise<NoteStatus> {
+  const none = { coveredThrough: null, pendingTranscripts: 0 }
+  let text: string
+  try {
+    text = await readFile(file, 'utf8')
+  } catch (err) {
+    if ((err as { code?: string }).code === 'ENOENT') return none
+    throw err
+  }
+  try {
+    const raw = JSON.parse(text) as { coveredThrough?: unknown; pendingTranscripts?: unknown }
+    return {
+      coveredThrough: typeof raw.coveredThrough === 'string' ? raw.coveredThrough : null,
+      pendingTranscripts: Array.isArray(raw.pendingTranscripts) ? raw.pendingTranscripts.length : 0,
+    }
+  } catch (err) {
+    console.warn(`Could not read the daily-note state file ${file}: ${(err as Error).message}`)
+    return none
+  }
+}
+
+type EffortNote = { name: string; rank: number; names: string[] }
+
+const rankOf = (v: unknown) => {
+  const n = Number(v)
+  return Number.isInteger(n) && n >= 1 && n <= 5 ? n : 0
+}
+
+const aliasesOf = (v: unknown): string[] =>
+  (Array.isArray(v) ? v : [v]).filter((a): a is string => typeof a === 'string' && a.trim() !== '')
+
+async function readEfforts(vaultPath: string, folders: string[]): Promise<EffortNote[]> {
+  const lists = await Promise.all(
+    folders.map(async (folder) => {
+      const dir = path.join(vaultPath, folder)
+      let files: string[]
+      try {
+        files = (await readdir(dir)).filter((f) => f.toLowerCase().endsWith('.md'))
+      } catch (err) {
+        if ((err as { code?: string }).code === 'ENOENT') return []
+        throw err
+      }
+      return Promise.all(
+        files.map(async (f) => {
+          const { data } = parseNote(await readFile(path.join(dir, f), 'utf8'))
+          const name = f.slice(0, -'.md'.length)
+          return { name, rank: rankOf(data.rank), names: [name, ...aliasesOf(data.aliases)].map((n) => n.trim().toLowerCase()) }
+        }),
+      )
+    }),
+  )
+  return lists.flat()
+}
+
+/** Today and Efforts, read from the vault on every call. */
+export function vaultSource(config: VaultConfig, now: Clock = () => new Date()): Pick<DataSource, 'today' | 'efforts'> {
+  return {
+    async today(): Promise<Today> {
+      const day = localDay(now())
+      const notes = await readDailyNotes(config.vaultPath, config.dailyNotes, (d) => d >= config.commitmentsSince && d <= day)
+      const commitments = (n: (typeof notes)[number]) => tasks(section(n.note.tree, config.headings.commitments))
+      const open = notes.map((n) => commitments(n).filter((t) => t.state === 'open'))
+      const todayNote = notes.find((n) => n.day === day)
+      const bigThings = todayNote ? commitments(todayNote).filter((t) => t.state === 'open').map(toCommitment) : []
+      return {
+        date: startOfDay(day),
+        noteExists: todayNote !== undefined,
+        openCommitments: open.flat().length,
+        addedToday: bigThings.length,
+        bigThings,
+        meetings: todayNote ? meetings(section(todayNote.note.tree, config.headings.meetings), day) : [],
+        note: await noteStatus(path.join(config.vaultPath, config.noteStatusFile)),
+        dailyNoteLink: obsidianLink(config.vaultName, dailyNotePath(config.dailyNotes, day)),
+      }
+    },
+    async efforts(): Promise<Effort[]> {
+      const day = localDay(now())
+      const windowStart = addDays(day, -29)
+      const [efforts, notes] = await Promise.all([
+        readEfforts(config.vaultPath, config.effortFolders),
+        readDailyNotes(config.vaultPath, config.dailyNotes, (d) => d <= day),
+      ])
+      const links = notes.map((n) => ({ day: n.day, targets: wikilinkTargets(n.note.tree) }))
+      return efforts
+        .map(({ name, rank, names }) => {
+          const linking = links.filter((l) => names.some((n) => l.targets.has(n)))
+          const last = linking.at(-1)
+          return {
+            name,
+            rank,
+            lastTouched: last ? startOfDay(last.day) : null,
+            daysActive30: linking.filter((l) => l.day >= windowStart).length,
+          }
+        })
+        .sort((a, b) => b.rank - a.rank || a.name.localeCompare(b.name))
+    },
+  }
+}
