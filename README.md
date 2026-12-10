@@ -31,7 +31,24 @@ Press ⌘K to search skills.
 
 ## Configuration
 
-Nothing about a particular vault goes in this repo. The vault location goes in `.env` (see `.env.example`), which git ignores.
+Nothing about a particular vault goes in this repo. Both config files are ignored by git:
+
+- `.env` holds `VAULT_PATH`, the vault's absolute path. See `.env.example`.
+- `config.local.json` describes the vault's layout and the skill list. Copy `config.example.json` and fill it in.
+
+The server checks both at startup. If a key is missing or has the wrong type, it exits with a message naming that key.
+
+| Key | What it is |
+| --- | --- |
+| `vaultName` | The vault's name in Obsidian, for `obsidian://` links |
+| `dailyNotes.folder`, `dailyNotes.filename` | Where daily notes live and their filename pattern, e.g. `Daily` and `YYYY-MM-DD.md` |
+| `headings.commitments`, `headings.meetings` | The headings that hold the day's commitments and the meeting summaries |
+| `effortFolders` | Folders that hold active efforts |
+| `commitmentsSince` | ISO date. Open commitments before it are ignored |
+| `noteStatusFile` | Path in the vault to the daily-note skill's state file |
+| `skills[]` | `id`, `label`, `description`, `mode` (`background` or `terminal`), `pinned`, `prompt` (passed to `claude -p`), and `allowedTools` (required for `background` skills) |
+
+The skill buttons and the ⌘K list show the skills from `config.local.json`.
 
 ## Stack
 
