@@ -58,7 +58,6 @@ export async function createSkillRunner(opts: SkillRunnerOptions) {
       if (existing) return existing
       const skill = opts.skills.find((s) => s.id === skillId)
       if (!skill) throw new Error(`No skill with id "${skillId}"`)
-      if (skill.mode !== 'background') throw new Error(`${skill.label} runs in the terminal, not in the background`)
 
       const run: Run = { id: randomUUID(), skillId, status: 'running', startedAt: new Date().toISOString() }
       running.set(skillId, run)
@@ -86,8 +85,6 @@ export async function createSkillRunner(opts: SkillRunnerOptions) {
     },
   }
 }
-
-export type SkillRunner = Awaited<ReturnType<typeof createSkillRunner>>
 
 type ContentBlock = { type?: string; text?: string; name?: string; input?: { file_path?: unknown }; is_error?: boolean; content?: unknown }
 type StreamEvent = {

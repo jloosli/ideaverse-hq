@@ -17,7 +17,7 @@ export type RunLog = {
  * Opens the JSON Lines run log, creating its folder if needed. Runs the log still
  * shows as running belonged to a server that stopped, so they are marked failed.
  */
-export async function openRunLog(file: string, now: () => Date = () => new Date()): Promise<RunLog> {
+export async function openRunLog(file: string): Promise<RunLog> {
   await mkdir(path.dirname(file), { recursive: true })
   const runs = new Map<string, LoggedRun>()
   let text = ''
@@ -42,7 +42,7 @@ export async function openRunLog(file: string, now: () => Date = () => new Date(
   }
 
   for (const run of [...runs.values()]) {
-    if (run.status === 'running') await save({ ...run, status: 'failed', endedAt: now().toISOString(), tail: 'server restarted' })
+    if (run.status === 'running') await save({ ...run, status: 'failed', endedAt: new Date().toISOString(), tail: 'server restarted' })
   }
 
   return {
