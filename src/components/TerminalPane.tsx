@@ -56,6 +56,8 @@ export function TerminalPane({ skillId, active, onEnd }: Props) {
         // StrictMode mounts twice in dev. Connect only from the mount that stays, so a skill doesn't start claude twice.
         if (disposed) return
         ws = terminalSocket(token, { skillId, cols: t.cols, rows: t.rows })
+        // A resize while the socket was connecting was dropped; send the size it has now.
+        ws.onopen = () => send({ type: 'resize', cols: t.cols, rows: t.rows })
         ws.onmessage = (e: MessageEvent<string>) => {
           const m = JSON.parse(e.data) as TerminalServerMessage
           if (m.type === 'output') t.write(m.data)

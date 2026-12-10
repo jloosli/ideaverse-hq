@@ -1,6 +1,7 @@
 import { randomBytes, timingSafeEqual } from 'node:crypto'
 import type { IncomingMessage } from 'node:http'
 import type { Duplex } from 'node:stream'
+import { setTimeout as sleep } from 'node:timers/promises'
 import { spawn as spawnPty } from 'node-pty'
 import { WebSocketServer } from 'ws'
 import type { TerminalClientMessage as ClientMessage, TerminalServerMessage as ServerMessage } from '../src/data/types'
@@ -58,7 +59,7 @@ function refuse(socket: Duplex, status: number, reason: string) {
 export function createTerminals(opts: TerminalOptions) {
   const token = randomBytes(32).toString('hex')
   const wss = new WebSocketServer({ noServer: true })
-  const sessions = new Set<{ end: () => void; ended: Promise<void> }>()
+  const sessions = new Set<{ end: () => Promise<void> }>()
   let stopping = false
 
   // A plain shell with no skill, else `claude "<prompt>"`. No shell parses the prompt: it goes to claude as one argument.
@@ -99,32 +100,46 @@ export function createTerminals(opts: TerminalOptions) {
           cwd: opts.vaultPath,
           env: { ...process.env, TERM: 'xterm-256color', COLORTERM: 'truecolor' },
         })
-        let exited = false
-        let resolveEnded!: () => void
+        let resolveExited!: () => void
+        const exited = new Promise<void>((done) => (resolveExited = done))
         // The pty's process leads its own process group, which holds what it starts (claude's tools, a shell's
-        // foreground command). Signal the whole group. A shell passes SIGHUP on to its background jobs.
-        const signal = (sig: NodeJS.Signals) => {
+        // foreground command). The group outlives its leader while any member is left, so watch the group, not the leader.
+        const group = -pty.pid
+        const groupAlive = () => {
           try {
-            process.kill(-pty.pid, sig)
+            process.kill(group, 0)
+            return true
           } catch {
-            pty.kill(sig) // the group is gone; try the process itself
+            return false
           }
         }
+        const signal = (sig: NodeJS.Signals) => {
+          try {
+            process.kill(group, sig)
+          } catch {
+            // the group is gone
+          }
+        }
+        let ending: Promise<void> | undefined
         const session = {
-          ended: new Promise<void>((done) => (resolveEnded = done)),
-          // SIGHUP, as when a terminal window closes. Then SIGKILL whatever ignores it.
+          // SIGHUP, as when a terminal window closes; a shell passes it on to its background jobs. Then SIGKILL
+          // whatever in the group ignored it, even when the leader has already exited.
           end() {
-            if (exited) return
-            signal('SIGHUP')
-            setTimeout(() => exited || signal('SIGKILL'), KILL_AFTER_MS).unref()
+            ending ??= (async () => {
+              signal('SIGHUP')
+              const deadline = Date.now() + KILL_AFTER_MS
+              while (groupAlive() && Date.now() < deadline) await sleep(50)
+              signal('SIGKILL')
+              await exited
+              sessions.delete(session)
+            })()
+            return ending
           },
         }
         sessions.add(session)
         pty.onData((data) => send({ type: 'output', data }))
         pty.onExit(({ exitCode }) => {
-          exited = true
-          sessions.delete(session)
-          resolveEnded()
+          resolveExited()
           send({ type: 'exit', code: exitCode })
           ws.close(1000)
         })
@@ -133,15 +148,14 @@ export function createTerminals(opts: TerminalOptions) {
           if (m?.type === 'input') pty.write(m.data)
           if (m?.type === 'resize') pty.resize(dimension(m.cols, pty.cols), dimension(m.rows, pty.rows))
         })
-        ws.on('close', () => session.end())
+        // Also after the leader exits by itself: the socket closes then, and anything it left in the group ends too.
+        ws.on('close', () => void session.end())
       })
     },
     /** Ends every session and refuses new ones. Call before the server exits. */
     async stop() {
       stopping = true
-      const live = [...sessions]
-      live.forEach((s) => s.end())
-      await Promise.all(live.map((s) => s.ended))
+      await Promise.all([...sessions].map((s) => s.end()))
     },
   }
 }

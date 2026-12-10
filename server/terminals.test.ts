@@ -12,12 +12,13 @@ const fakeClaude = path.join(import.meta.dirname, 'fixtures', 'fake-claude-tty.m
 const skills: SkillConfig[] = [
   { id: 'review', label: 'Review', description: 'Talk it through', mode: 'terminal', pinned: false, prompt: "/review what's new" },
   { id: 'wait', label: 'Wait', description: 'Stays open', mode: 'terminal', pinned: false, prompt: '/wait' },
+  { id: 'orphan', label: 'Orphan', description: 'Leaves a tool behind', mode: 'terminal', pinned: false, prompt: '/orphan' },
   { id: 'daily', label: 'Daily', description: 'Runs alone', mode: 'background', pinned: true, prompt: '/daily', allowedTools: ['Read'] },
 ]
 
 type Message = { type: 'output'; data: string } | { type: 'exit'; code: number } | { type: 'error'; message: string }
 
-async function within<T>(what: string, check: () => T | undefined, ms = 3000): Promise<T> {
+async function within<T>(what: string, check: () => T | undefined, ms = 4000): Promise<T> {
   const until = Date.now() + ms
   for (;;) {
     const v = check()
@@ -80,7 +81,7 @@ async function setup() {
   }
 
   const pidIn = async (s: ReturnType<typeof open>, name: string) =>
-    Number(await within(`${name} in output`, () => new RegExp(`${name}=(\\d+)`).exec(s.output())?.[1]))
+    Number(await within(`${name} in output`, () => new RegExp(`${name}=(\\d+)\\r?\\n`).exec(s.output())?.[1]))
 
   return { vault, terminals, open, refusal, pidIn }
 }
@@ -143,6 +144,15 @@ describe('terminal sessions', async () => {
     await b.closed
   })
 
+  it('ends a tool that ignores SIGHUP when its tab closes, even after claude has exited', async () => {
+    const s = open({ skill: 'orphan' })
+    await s.opened
+    const [claude, tool] = [await pidIn(s, 'CLAUDE'), await pidIn(s, 'TOOL')]
+    s.ws.close()
+    await within('claude to exit', () => !alive(claude))
+    await within('the tool to end', () => !alive(tool))
+  })
+
   it('starts a shell in the vault', async () => {
     const s = open()
     await s.opened
@@ -157,14 +167,14 @@ describe('stopping the terminals', async () => {
   const { terminals, open, refusal, pidIn } = await setup()
 
   it('ends every session and what it started, then refuses new ones', async () => {
-    const [shell, claude] = [open(), open({ skill: 'wait' })]
-    await Promise.all([shell.opened, claude.opened])
+    const [shell, claude, orphan] = [open(), open({ skill: 'wait' }), open({ skill: 'orphan' })]
+    await Promise.all([shell.opened, claude.opened, orphan.opened])
     shell.send('echo SHELL=$$\n')
-    const pids = [await pidIn(shell, 'SHELL'), await pidIn(claude, 'CLAUDE'), await pidIn(claude, 'TOOL')]
+    const pids = [await pidIn(shell, 'SHELL'), await pidIn(claude, 'CLAUDE'), await pidIn(claude, 'TOOL'), await pidIn(orphan, 'TOOL')]
 
     await terminals.stop()
-    await within('the sessions\' processes to end', () => pids.filter(alive).length === 0)
-    await Promise.all([shell.closed, claude.closed])
+    expect(pids.filter(alive)).toEqual([])
+    await Promise.all([shell.closed, claude.closed, orphan.closed])
     expect(await refusal({})).toBe(503)
   })
 })
