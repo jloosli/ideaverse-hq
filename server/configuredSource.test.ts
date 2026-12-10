@@ -10,7 +10,7 @@ const skills: SkillConfig[] = [
 ]
 
 describe('server with a config', () => {
-  const app = createApp(configuredSource(sampleSource, { skills, vaultPath: '/Users/me/Mobile Documents/My Vault', runner: sampleSource }))
+  const app = createApp(configuredSource(sampleSource, { skills, runner: sampleSource }))
 
   it('GET /api/skills returns the configured skills', async () => {
     const body = await (await app.request('/api/skills')).json()
@@ -31,10 +31,5 @@ describe('server with a config', () => {
     expect(res.status).toBe(404)
     const ok = await app.request('/api/skills/alpha/run', { method: 'POST' })
     expect(ok.status).toBe(200)
-  })
-
-  it('GET /api/skills/:id/command gives a command that opens the skill in the vault', async () => {
-    const body = await (await app.request('/api/skills/beta/command')).json()
-    expect(body).toEqual({ command: `cd '/Users/me/Mobile Documents/My Vault' && claude '/beta what'\\''s new'` })
   })
 })

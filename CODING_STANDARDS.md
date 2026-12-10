@@ -8,5 +8,5 @@ Ideaverse HQ is a single-user tool that reads the maintainer's own Obsidian vaul
 
 - **Realistic inputs.** Flag bugs that a real vault triggers: notes, links, frontmatter and filenames that Obsidian and the vault's own skills write. Decline findings that need a contrived input (escaped wikilink syntax, impossible dates, tens of thousands of notes), with the reason "not a realistic vault input".
 - **Untrusted content.** Vault files arrive from sync and other tools. Nothing read from a note may execute code or reach a shell.
-- **Local requests.** Listening only on loopback doesn't stop a web page from sending the server a request. A route that writes to the vault or starts a process refuses requests from another site.
-- **Child processes.** A process the server starts ends when the server does, and none starts once shutdown has begun.
+- **Local requests.** Listening only on loopback doesn't stop a web page from sending the server a request. A route that writes to the vault or starts a process refuses requests from another site. A request from another site must not be able to crash the server either: parse request lines and messages without letting a throw escape a handler.
+- **Child processes.** A process the server starts ends when the server does, along with what it starts: signal its process group, and don't treat the leader's exit as the end of the group. None starts once shutdown has begun.

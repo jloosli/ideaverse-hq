@@ -1,17 +1,9 @@
 import { Hono } from 'hono'
 import type { DataSource, Skill, SkillMode } from '../src/data/types'
+import { isLoopbackOrigin } from './origin'
 
-const LOOPBACK = new Set(['127.0.0.1', 'localhost', '[::1]'])
-
-function isLoopbackOrigin(origin: string): boolean {
-  try {
-    return LOOPBACK.has(new URL(origin).hostname)
-  } catch {
-    return false // "null" and other opaque origins
-  }
-}
-
-export function createApp(source: DataSource) {
+/** terminalToken: the token a page needs to open a terminal session; none when the server has no terminal. */
+export function createApp(source: DataSource, { terminalToken }: { terminalToken?: string } = {}) {
   const app = new Hono()
   // The skill with this id, or an error response when there is none or it runs the other way.
   const skillFor = async (id: string, mode: SkillMode): Promise<Skill | { error: string; status: 400 | 404 }> => {
@@ -38,10 +30,13 @@ export function createApp(source: DataSource) {
     if ('error' in skill) return c.json({ error: skill.error }, skill.status)
     return c.json(await source.runSkill(skill.id))
   })
-  app.get('/api/skills/:id/command', async (c) => {
-    const skill = await skillFor(c.req.param('id'), 'terminal')
-    if ('error' in skill) return c.json({ error: skill.error }, skill.status)
-    return c.json({ command: await source.terminalCommand(skill.id) })
-  })
+  if (terminalToken !== undefined) {
+    app.get('/api/terminal/token', (c) => {
+      // Another site can't read this response, unless it points its own host name at 127.0.0.1 (DNS rebinding):
+      // then the browser counts it as the same origin. Its requests still name its own host, so answer only loopback names.
+      if (!isLoopbackOrigin(`http://${c.req.header('Host') ?? ''}`)) return c.json({ error: 'Wrong host' }, 403)
+      return c.json({ token: terminalToken })
+    })
+  }
   return app
 }

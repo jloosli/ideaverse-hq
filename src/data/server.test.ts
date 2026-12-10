@@ -27,12 +27,6 @@ describe('server source', () => {
     expect(calls.at(-1)).toBe(`POST /api/skills/${skillId}/run`)
   })
 
-  it('reads a terminal skill\'s command from GET /api/skills/:id/command', async () => {
-    const skillId = (await sampleSource.skills()).find((s) => s.mode === 'terminal')!.id
-    expect(await source.terminalCommand(skillId)).toBe(await sampleSource.terminalCommand(skillId))
-    expect(calls.at(-1)).toBe(`GET /api/skills/${skillId}/command`)
-  })
-
   it('rejects when the server answers with an error', async () => {
     const failing = createServerSource(() => Promise.resolve(new Response('nope', { status: 500 })))
     await expect(failing.today()).rejects.toThrow(/500/)
