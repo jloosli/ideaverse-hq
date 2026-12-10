@@ -2,7 +2,7 @@
 
 A local dashboard for an Obsidian vault run by Claude Code skills. It shows what's on today, runs skills in the background with one click, and keeps a log of each run.
 
-It runs on your own machine. A browser page can't read files or start processes, so a small local server (not built yet) reads the vault and runs `claude -p`. The screens use sample data until then.
+It runs on your own machine. A browser page can't read files or start processes, so a small local server in `server/` will read the vault and run `claude -p`. For now its endpoints return sample data. It listens on `127.0.0.1` only.
 
 ## Run it
 
@@ -11,17 +11,54 @@ npm install
 npm run dev
 ```
 
+`npm run dev` starts the server and Vite together. Vite proxies `/api` to the server (port 8787, or `API_PORT`). If the server stops on a config error, Vite keeps running.
+
+To run the screens on made-up sample data, with no `.env` or `config.local.json`:
+
+```sh
+VITE_SAMPLE=1 npm run dev
+```
+
+The browser then reads the sample data directly. The server still starts, and stops with a config error if there is no config. That's harmless here.
+
 Press ⌘K to search skills.
 
 ## Layout
 
 - `src/data/types.ts` defines `DataSource`, the only thing the screens talk to. The web app gets data from the local server; an Obsidian plugin version would implement the same interface over the vault API.
-- `src/data/sample.ts` is made-up data for building the screens.
+- `src/data/server.ts` is the `DataSource` the app uses by default. It calls the local server.
+- `src/data/sample.ts` is made-up data for building the screens. The app uses it when `VITE_SAMPLE=1`.
+- `server/` is the local server (Hono). `server/app.ts` has one endpoint per `DataSource` method.
 - `src/components/ui/` holds shadcn/ui components. They're copied into the repo on purpose so they can be restyled.
 
 ## Configuration
 
-Nothing about a particular vault goes in this repo. The vault location goes in `.env` (see `.env.example`), which git ignores.
+Nothing about a particular vault goes in this repo. Both config files are ignored by git:
+
+- `.env` holds `VAULT_PATH`, the vault's absolute path. See `.env.example`.
+- `config.local.json` describes the vault's layout and the skill list. Copy `config.example.json` and fill it in.
+
+The server checks both at startup and exits with a message if one is wrong. It stops when:
+
+- `VAULT_PATH` is not set.
+- `config.local.json` is missing, can't be read, or isn't valid JSON.
+- A key is missing or has the wrong type. The message names the key, e.g. `skills[0].mode`.
+- `commitmentsSince` is not a date like `2026-01-31`.
+- A skill's `mode` is not `background` or `terminal`.
+- A `background` skill has no `allowedTools`.
+- Two skills share an `id`.
+
+| Key | What it is |
+| --- | --- |
+| `vaultName` | The vault's name in Obsidian, for `obsidian://` links |
+| `dailyNotes.folder`, `dailyNotes.filename` | Where daily notes live and their filename pattern, e.g. `Daily` and `YYYY-MM-DD.md` |
+| `headings.commitments`, `headings.meetings` | The headings that hold the day's commitments and the meeting summaries |
+| `effortFolders` | Folders that hold active efforts |
+| `commitmentsSince` | ISO date. Open commitments before it are ignored |
+| `noteStatusFile` | Path in the vault to the daily-note skill's state file |
+| `skills[]` | `id`, `label`, `description`, `mode` (`background` or `terminal`), `pinned`, `prompt` (passed to `claude -p`), and `allowedTools` (required for `background` skills) |
+
+The skill buttons and the ⌘K list show the skills from `config.local.json`.
 
 ## Stack
 

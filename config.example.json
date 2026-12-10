@@ -1,0 +1,38 @@
+{
+  "vaultName": "My Vault",
+  "dailyNotes": {
+    "folder": "Daily",
+    "filename": "YYYY-MM-DD.md"
+  },
+  "headings": {
+    "commitments": "## Big Things Today",
+    "meetings": "## Meetings"
+  },
+  "effortFolders": [
+    "Efforts/Active"
+  ],
+  "commitmentsSince": "2026-01-01",
+  "noteStatusFile": ".claude/state/daily-note.json",
+  "skills": [
+    {
+      "id": "daily-note",
+      "label": "Process daily note",
+      "description": "Fold today's meetings into the daily note",
+      "mode": "background",
+      "pinned": true,
+      "prompt": "/daily-note",
+      "allowedTools": [
+        "Read",
+        "Edit"
+      ]
+    },
+    {
+      "id": "weekly-review",
+      "label": "Weekly review",
+      "description": "Sweep the week with me",
+      "mode": "terminal",
+      "pinned": false,
+      "prompt": "/weekly-review"
+    }
+  ]
+}

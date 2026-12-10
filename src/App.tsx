@@ -6,9 +6,13 @@ import { CommandMenu } from '@/components/CommandMenu'
 import { RecentRuns } from '@/components/RecentRuns'
 import { SkillPanel } from '@/components/SkillPanel'
 import { StatCard } from '@/components/StatCard'
+import { Button } from '@/components/ui/button'
 import { source } from '@/data/source'
 import type { Effort, Run, Skill, Today } from '@/data/types'
 import { fmtDay, fmtTime } from '@/lib/time'
+
+type Loaded = [Today, Skill[], Effort[], Run[]]
+const loadAll = (): Promise<Loaded> => Promise.all([source.today(), source.skills(), source.efforts(), source.runs()])
 
 export default function App() {
   const [today, setToday] = useState<Today | null>(null)
@@ -16,15 +20,27 @@ export default function App() {
   const [runs, setRuns] = useState<Run[]>([])
   const [efforts, setEfforts] = useState<Effort[]>([])
   const [menuOpen, setMenuOpen] = useState(false)
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const [runError, setRunError] = useState<string | null>(null)
 
   const refreshRuns = useCallback(() => source.runs().then(setRuns), [])
 
+  const show = useCallback(([t, s, e, r]: Loaded) => {
+    setToday(t)
+    setSkills(s)
+    setEfforts(e)
+    setRuns(r)
+  }, [])
+  const fail = useCallback((err: unknown) => setLoadError(err instanceof Error ? err.message : String(err)), [])
+
   useEffect(() => {
-    source.today().then(setToday)
-    source.skills().then(setSkills)
-    source.efforts().then(setEfforts)
-    refreshRuns()
-  }, [refreshRuns])
+    loadAll().then(show, fail)
+  }, [show, fail])
+
+  const retry = () => {
+    setLoadError(null)
+    loadAll().then(show, fail)
+  }
 
   // Poll while anything is running.
   useEffect(() => {
@@ -34,8 +50,13 @@ export default function App() {
   }, [runs, refreshRuns])
 
   const run = async (skill: Skill) => {
-    await source.runSkill(skill.id)
-    refreshRuns()
+    setRunError(null)
+    try {
+      await source.runSkill(skill.id)
+      await refreshRuns()
+    } catch (err) {
+      setRunError(`Couldn't run ${skill.label}: ${err instanceof Error ? err.message : String(err)}. Is the server running?`)
+    }
   }
 
   const nextMeeting = today?.meetings.find((m) => new Date(m.start) > new Date())
@@ -59,8 +80,22 @@ export default function App() {
         <span className="text-sm text-muted-foreground">{fmtDay(new Date().toISOString())}</span>
       </header>
 
-      {today && (
+      {loadError && (
+        <main className="mx-auto grid max-w-6xl justify-items-start gap-3 px-6 pb-10">
+          <p className="text-sm">Couldn't load the dashboard: {loadError}</p>
+          <p className="text-sm text-muted-foreground">Is the server running? Check the terminal running npm run dev.</p>
+          <Button onClick={retry}>Retry</Button>
+        </main>
+      )}
+
+      {today && !loadError && (
         <main className="mx-auto grid max-w-6xl gap-4 px-6 pb-10">
+          {runError && (
+            <div role="alert" className="flex items-center justify-between gap-3 rounded-md border border-destructive/50 px-4 py-2 text-sm text-destructive">
+              <span>{runError}</span>
+              <Button variant="ghost" size="sm" onClick={() => setRunError(null)}>Dismiss</Button>
+            </div>
+          )}
           <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <StatCard label="Open commitments" icon={<ListTodo className="size-4" />} value={today.openCommitments} detail={`${today.addedToday} added today`} />
             <StatCard
