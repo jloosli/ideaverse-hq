@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { realpath, stat } from 'node:fs/promises'
 import path from 'node:path'
-import type { Run } from '../src/data/types'
+import type { Run, RunTrigger } from '../src/data/types'
 import type { SkillConfig } from './config'
 import { type LoggedRun, openRunLog } from './runLog'
 import { obsidianLink } from './obsidian'
@@ -25,6 +25,7 @@ const LIST_LIMIT = 20
 const publicRun = (logged: LoggedRun): Run => {
   const run = { ...logged }
   delete run.exitCode
+  delete run.pid
   return run
 }
 
@@ -33,11 +34,14 @@ export async function createSkillRunner(opts: SkillRunnerOptions) {
   const log = await openRunLog(opts.runLog)
   // claude reports real paths, so compare against the vault's real path, not a symlink to it.
   const vaultPath = await realpath(opts.vaultPath)
-  const running = new Map<string, Run>() // by skill id
+  const running = new Map<string, LoggedRun>() // by skill id, runs this runner started
+  // A run of the skill that another process (the server or the run-one-skill command) is running.
+  // Two processes starting the same skill in the same instant can both start it; the schedule and a click rarely meet that closely.
+  const runningElsewhere = async (skillId: string) => (await log.list()).find((r) => r.skillId === skillId && r.status === 'running')
   const children = new Map<string, { kill: () => void; ended: Promise<void> }>() // by run id
   let stopping = false
 
-  async function finish(run: Run, progress: Progress, exitCode: number | null, startError?: Error) {
+  async function finish(run: LoggedRun, progress: Progress, exitCode: number | null, startError?: Error) {
     const denied = [...progress.denied]
     const ok = !startError && exitCode === 0 && !progress.isError && denied.length === 0
     const ended: LoggedRun = { ...run, status: ok ? 'ok' : 'failed', endedAt: new Date().toISOString(), exitCode }
@@ -47,7 +51,7 @@ export async function createSkillRunner(opts: SkillRunnerOptions) {
     } else {
       const lines = [...progress.lines]
       if (startError) lines.push(`Could not start ${opts.command[0]}: ${startError.message}`)
-      else if (stopping) lines.push('Stopped: server stopped')
+      else if (stopping) lines.push('Stopped: HQ stopped before the run finished')
       else if (exitCode !== 0) lines.push(`claude exited with code ${exitCode}`)
       for (const tool of denied) lines.push(`Denied tool: ${tool}. Add it to metadata.hq.allowedTools in this skill's SKILL.md.`)
       ended.tail = lines.slice(-TAIL_LINES).join('\n')
@@ -57,7 +61,7 @@ export async function createSkillRunner(opts: SkillRunnerOptions) {
   }
 
   return {
-    /** Stops every run still going and records it as failed. Call before the server exits. */
+    /** Stops every run this runner started and records it as failed. Call before the process exits. */
     async stop() {
       stopping = true
       const live = [...children.values()]
@@ -66,60 +70,90 @@ export async function createSkillRunner(opts: SkillRunnerOptions) {
     },
 
     runs: async (skillId?: string): Promise<Run[]> =>
-      log.list().filter((r) => skillId === undefined || r.skillId === skillId).slice(0, LIST_LIMIT).map(publicRun),
+      (await log.list()).filter((r) => skillId === undefined || r.skillId === skillId).slice(0, LIST_LIMIT).map(publicRun),
 
-    async runSkill(skillId: string): Promise<Run> {
-      if (stopping) throw new Error('The server is shutting down')
-      const existing = running.get(skillId)
-      if (existing) return existing
-      const skill = (await opts.skills()).find((s) => s.id === skillId)
-      if (!skill) throw new Error(`No skill with id "${skillId}"`)
-      // Another click may have started it while the skills were read.
-      const started = running.get(skillId)
-      if (started) return started
+    runSkill: async (skillId: string, trigger: RunTrigger = 'click'): Promise<Run> => (await start(skillId, trigger)).run,
 
-      const run: Run = { id: randomUUID(), skillId, status: 'running', startedAt: new Date().toISOString() }
-      running.set(skillId, run)
-      try {
-        await log.save(run)
-      } catch (err) {
-        running.delete(skillId)
-        throw err
-      }
-      // stop() may have begun while the line was being written. Don't start a claude it won't wait for.
-      if (stopping) {
-        running.delete(skillId)
-        await log.save({ ...run, status: 'failed', endedAt: new Date().toISOString(), tail: 'Stopped: server stopped' })
-        throw new Error('The server is shutting down')
-      }
+    /** Starts a run of the skill, or returns the run of it already going in this or another process, with started false. */
+    start,
 
-      const [program, ...lead] = opts.command
-      // dontAsk denies any tool not in allowedTools, whatever the user's default permission mode is.
-      const args = [...lead, '-p', skill.prompt, '--output-format', 'stream-json', '--verbose', '--permission-mode', 'dontAsk']
-      if (skill.allowedTools?.length) args.push('--allowedTools', ...skill.allowedTools)
-      // No shell: the prompt and tool list go to claude as plain arguments.
-      const child = spawn(program, args, { cwd: vaultPath, stdio: ['ignore', 'pipe', 'pipe'] })
-      const progress = new Progress(vaultPath)
-      child.stdout.setEncoding('utf8').on('data', (chunk: string) => progress.stdout(chunk))
-      child.stderr.setEncoding('utf8').on('data', (chunk: string) => progress.stderr(chunk))
-      let settled = false
-      let ended!: () => void
-      children.set(run.id, { kill: () => child.kill('SIGTERM'), ended: new Promise((done) => (ended = done)) })
-      const settle = (code: number | null, err?: Error) => {
-        if (settled) return
-        settled = true
-        progress.flush()
-        finish(run, progress, code, err)
-          .catch((e) => console.error(`Could not record run ${run.id}: ${(e as Error).message}`))
-          .finally(() => {
-            children.delete(run.id)
-            ended()
-          })
-      }
-      child.once('error', (err) => settle(null, err))
-      child.once('close', (code) => settle(code))
+    /** The run once it has ended, with its exit code. Only for a run this runner started. */
+    async ended(runId: string): Promise<LoggedRun> {
+      await children.get(runId)?.ended
+      const run = (await log.list()).find((r) => r.id === runId)
+      if (!run || run.status === 'running') throw new Error(`Run ${runId} was not started here`)
       return run
     },
+  }
+
+  async function start(skillId: string, trigger: RunTrigger = 'click'): Promise<{ run: Run; started: boolean }> {
+    if (stopping) throw new Error('HQ is shutting down')
+    const existing = running.get(skillId) ?? (await runningElsewhere(skillId))
+    if (existing) return { run: publicRun(existing), started: false }
+    const skill = (await opts.skills()).find((s) => s.id === skillId)
+    if (!skill) throw new Error(`No skill with id "${skillId}"`)
+    // Another click or process may have started it while the skills were read.
+    const started = running.get(skillId) ?? (await runningElsewhere(skillId))
+    if (started) return { run: publicRun(started), started: false }
+
+    const run: LoggedRun = { id: randomUUID(), skillId, status: 'running', trigger, startedAt: new Date().toISOString(), pid: process.pid }
+    running.set(skillId, run)
+    try {
+      await log.save(run)
+    } catch (err) {
+      running.delete(skillId)
+      throw err
+    }
+    // stop() may have begun while the line was being written. Don't start a claude it won't wait for.
+    if (stopping) {
+      running.delete(skillId)
+      await log.save({ ...run, status: 'failed', endedAt: new Date().toISOString(), tail: 'Stopped: HQ stopped before the run finished' })
+      throw new Error('HQ is shutting down')
+    }
+
+    const [program, ...lead] = opts.command
+    // dontAsk denies any tool not in allowedTools, whatever the user's default permission mode is.
+    const args = [...lead, '-p', skill.prompt, '--output-format', 'stream-json', '--verbose', '--permission-mode', 'dontAsk']
+    if (skill.allowedTools?.length) args.push('--allowedTools', ...skill.allowedTools)
+    // No shell: the prompt and tool list go to claude as plain arguments.
+    // detached: claude leads its own process group, which holds the tools it starts. Stopping signals the whole group.
+    const child = spawn(program, args, { cwd: vaultPath, stdio: ['ignore', 'pipe', 'pipe'], detached: true })
+    const signalGroup = (sig: NodeJS.Signals) => {
+      try {
+        if (child.pid !== undefined) process.kill(-child.pid, sig)
+      } catch {
+        // the group is gone
+      }
+    }
+    const progress = new Progress(vaultPath)
+    child.stdout.setEncoding('utf8').on('data', (chunk: string) => progress.stdout(chunk))
+    child.stderr.setEncoding('utf8').on('data', (chunk: string) => progress.stderr(chunk))
+    let settled = false
+    let ended!: () => void
+    children.set(run.id, {
+      kill: () => {
+        signalGroup('SIGTERM')
+        // Whatever ignores SIGTERM gets SIGKILL. unref: the timer doesn't keep the process alive.
+        setTimeout(() => signalGroup('SIGKILL'), 3000).unref()
+      },
+      ended: new Promise((done) => (ended = done)),
+    })
+    const settle = (code: number | null, err?: Error) => {
+      if (settled) return
+      settled = true
+      // The group can outlive claude. End anything it left behind.
+      signalGroup('SIGTERM')
+      progress.flush()
+      finish(run, progress, code, err)
+        .catch((e) => console.error(`Could not record run ${run.id}: ${(e as Error).message}`))
+        .finally(() => {
+          children.delete(run.id)
+          ended()
+        })
+    }
+    child.once('error', (err) => settle(null, err))
+    child.once('close', (code) => settle(code))
+    return { run: publicRun(run), started: true }
   }
 }
 

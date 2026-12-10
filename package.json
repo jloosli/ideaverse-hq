@@ -11,6 +11,8 @@
     "lint": "oxlint",
     "test": "vitest run",
     "preview": "vite preview",
+    "skill": "tsx server/runSkillCommand.ts",
+    "schedule:install": "tsx server/installSchedule.ts",
     "postinstall": "chmod +x node_modules/node-pty/prebuilds/*/spawn-helper 2>/dev/null || true"
   },
   "dependencies": {

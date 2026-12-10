@@ -30,7 +30,8 @@ export const localConfigFile = {
 export type SkillConfig = Omit<Skill, 'pinned'> & { prompt: string; allowedTools?: string[] }
 
 /** The part of a skill the browser sees. Prompts and tool lists stay on the server. */
-export const toPublicSkill = ({ id, label, description, mode }: SkillConfig, pinned: boolean): Skill => ({ id, label, description, mode, pinned })
+export const toPublicSkill = ({ id, label, description, mode, schedule }: SkillConfig, pinned: boolean): Skill =>
+  schedule ? { id, label, description, mode, pinned, schedule } : { id, label, description, mode, pinned }
 
 /** `filename` lists the patterns a daily note's path under `folder` can match; the first one names today's note. */
 export type DailyNotesConfig = { folder: string; filename: string[] }
