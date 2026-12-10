@@ -38,6 +38,8 @@ export type Run = {
 
 export type Effort = {
   name: string
+  folder: string // the effort folder, as written in config
+  link: string // obsidian:// link to the note
   rank: number
   lastTouched: string | null
   daysActive30: number
@@ -65,7 +67,10 @@ export type TerminalServerMessage = { type: 'output'; data: string } | { type: '
 export interface DataSource {
   today(): Promise<Today>
   skills(): Promise<Skill[]>
-  runs(): Promise<Run[]>
+  /** The latest runs, newest first: of every skill, or of the one named. */
+  runs(skillId?: string): Promise<Run[]>
   efforts(): Promise<Effort[]>
   runSkill(skillId: string): Promise<Run>
+  /** Pins a skill to the Today screen, or unpins it. Resolves the skill as it now is. */
+  pinSkill(skillId: string, pinned: boolean): Promise<Skill>
 }

@@ -64,7 +64,8 @@ export async function createSkillRunner(opts: SkillRunnerOptions) {
       await Promise.all(live.map((c) => c.ended))
     },
 
-    runs: async (): Promise<Run[]> => log.list().slice(0, LIST_LIMIT).map(publicRun),
+    runs: async (skillId?: string): Promise<Run[]> =>
+      log.list().filter((r) => skillId === undefined || r.skillId === skillId).slice(0, LIST_LIMIT).map(publicRun),
 
     async runSkill(skillId: string): Promise<Run> {
       if (stopping) throw new Error('The server is shutting down')

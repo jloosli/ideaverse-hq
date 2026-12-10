@@ -23,12 +23,20 @@ export function createApp(source: DataSource, { terminalToken }: { terminalToken
 
   app.get('/api/today', async (c) => c.json(await source.today()))
   app.get('/api/skills', async (c) => c.json(await source.skills()))
-  app.get('/api/runs', async (c) => c.json(await source.runs()))
+  app.get('/api/runs', async (c) => c.json(await source.runs(c.req.query('skillId'))))
   app.get('/api/efforts', async (c) => c.json(await source.efforts()))
   app.post('/api/skills/:id/run', async (c) => {
     const skill = await skillFor(c.req.param('id'), 'background')
     if ('error' in skill) return c.json({ error: skill.error }, skill.status)
     return c.json(await source.runSkill(skill.id))
+  })
+  app.post('/api/skills/:id/pin', async (c) => {
+    const id = c.req.param('id')
+    if (!(await source.skills()).some((s) => s.id === id)) return c.json({ error: `No skill with id "${id}"` }, 404)
+    const body: unknown = await c.req.json().catch(() => undefined)
+    const pinned = typeof body === 'object' && body !== null ? (body as { pinned?: unknown }).pinned : undefined
+    if (typeof pinned !== 'boolean') return c.json({ error: 'Send {"pinned": true} or {"pinned": false}' }, 400)
+    return c.json(await source.pinSkill(id, pinned))
   })
   if (terminalToken !== undefined) {
     app.get('/api/terminal/token', (c) => {

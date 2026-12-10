@@ -1,6 +1,30 @@
+import { readFile, realpath, rename, rm, stat, writeFile } from 'node:fs/promises'
 import type { Skill, SkillMode } from '../src/data/types'
 
 export const CONFIG_FILE = 'config.local.json'
+
+/**
+ * config.local.json, read and rewritten by pinning. A write goes to a temp file with the config's own
+ * permissions, renamed over the file (the link's target, when it is a symlink), so a crash can't leave it half written and a private file stays private.
+ */
+export const localConfigFile = {
+  read: () => readFile(CONFIG_FILE, 'utf8'),
+  async write(text: string) {
+    // Rewrite the file a symlinked config points to, not the link.
+    const target = await realpath(CONFIG_FILE)
+    const tmp = `${target}.tmp`
+    const { mode } = await stat(target)
+    try {
+      // mode only applies to a new file, so clear any copy a crash left behind.
+      await rm(tmp, { force: true })
+      await writeFile(tmp, text, { mode: mode & 0o777 })
+      await rename(tmp, target)
+    } catch (err) {
+      await rm(tmp, { force: true })
+      throw err
+    }
+  },
+}
 
 export type SkillConfig = Skill & { prompt: string; allowedTools?: string[] }
 
@@ -47,6 +71,19 @@ export function loadConfig({ env, readFile }: { env: Env; readFile: () => string
     throw new ConfigError(`${CONFIG_FILE} is not valid JSON: ${(err as Error).message}`)
   }
   return { vaultPath, ...parse(raw) }
+}
+
+/**
+ * Returns config file text with one skill's pinned set, every other key and value as it was.
+ * Keeps the file's indentation and trailing newline. Throws a ConfigError when the skill isn't in it.
+ */
+export function setPinned(text: string, skillId: string, pinned: boolean): string {
+  const raw = JSON.parse(text) as { skills?: unknown }
+  const skill = Array.isArray(raw.skills) ? raw.skills.find((s) => isObj(s) && s.id === skillId) : undefined
+  if (!skill) throw new ConfigError(`${CONFIG_FILE} has no skill with id "${skillId}"`)
+  skill.pinned = pinned
+  const indent = /^\{\s*\n([ \t]+)/.exec(text)?.[1] ?? 2
+  return JSON.stringify(raw, null, indent) + (text.endsWith('\n') ? '\n' : '')
 }
 
 function fail(key: string, want: string): never {

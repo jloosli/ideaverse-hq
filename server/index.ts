@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import path from 'node:path'
-import { CONFIG_FILE, ConfigError, loadConfig } from './config'
+import { CONFIG_FILE, ConfigError, loadConfig, localConfigFile } from './config'
 import { startServer } from './listen'
 import { configuredSource } from './configuredSource'
 import { apiPort } from './port'
@@ -39,7 +39,7 @@ const runner = await createSkillRunner({
 })
 // A login shell, as a new Terminal window opens, so the shell's PATH and setup match.
 const terminals = createTerminals({ vaultPath: config.vaultPath, shell: [process.env.SHELL || '/bin/zsh', '-l'], command: claude, skills: config.skills })
-const source = configuredSource(vaultSource(config), { skills: config.skills, runner })
+const source = configuredSource(vaultSource(config), { skills: config.skills, runner, configFile: localConfigFile })
 const server = await startServer({ source, port, terminals })
 
 // tsx watch restarts the server on every save. Stop the runs and terminals first, so no claude keeps editing the vault unwatched.

@@ -28,6 +28,7 @@ dist-ssr
 .env.*
 !.env.example
 config.local.json
+config.local.json.tmp
 CLAUDE.local.md
 
 # Claude Code worktrees

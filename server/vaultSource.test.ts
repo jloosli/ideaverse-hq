@@ -22,7 +22,7 @@ const SUNDAY_NIGHT = new Date('2026-03-16T04:30:00Z')
 
 const get = async (path: string, now = SUNDAY_NIGHT, cfg = config) => {
   const source = vaultSource(cfg, () => now)
-  const app = createApp({ ...source, skills: async () => [], runs: async () => [], runSkill: async () => { throw new Error('unused') } })
+  const app = createApp({ ...source, skills: async () => [], runs: async () => [], runSkill: async () => { throw new Error('unused') }, pinSkill: async () => { throw new Error('unused') } })
   const res = await app.request(path)
   expect(res.status).toBe(200)
   return res.json()
@@ -116,6 +116,13 @@ describe('GET /api/efforts from the vault', () => {
   it('lists every note in the effort folders, highest rank first', async () => {
     const list = (await get('/api/efforts')) as Effort[]
     expect(list.map((e) => [e.name, e.rank])).toEqual([['Quiet Effort', 5], ['Garden Project', 3], ['Edge Effort', 1]])
+  })
+
+  it('gives each effort its folder and a link that opens the note in Obsidian', async () => {
+    expect((await efforts())['Garden Project']).toMatchObject({
+      folder: 'Efforts/Active',
+      link: 'obsidian://open?vault=Test%20Vault&file=Efforts%2FActive%2FGarden%20Project.md',
+    })
   })
 
   it('finds links by filename or alias, including piped and heading links', async () => {

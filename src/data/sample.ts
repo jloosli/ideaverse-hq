@@ -29,7 +29,7 @@ const today: Today = {
   dailyNoteLink: 'obsidian://open',
 }
 
-const skills: Skill[] = [
+let skills: Skill[] = [
   { id: 'daily-note-processor', label: 'Process daily note', description: 'Meetings, chat and Slack into today\'s note', mode: 'background', pinned: true },
   { id: 'personal-day-capture', label: 'Capture personal day', description: 'Personal calendar and email into the note', mode: 'background', pinned: true },
   { id: 'gmail-triage', label: 'Triage Gmail', description: 'Sort the personal inbox', mode: 'background', pinned: true },
@@ -43,11 +43,16 @@ let runs: Run[] = [
   { id: 'r1', skillId: 'gmail-triage', status: 'failed', startedAt: iso(-17), endedAt: iso(-17, 1), tail: 'gws: token expired. Run gws auth login.' },
 ]
 
+const effort = (name: string, folder: string, rank: number, lastTouched: string | null, daysActive30: number): Effort =>
+  ({ name, folder, link: `obsidian://open?file=${encodeURIComponent(`${folder}/${name}.md`)}`, rank, lastTouched, daysActive30 })
+
 const efforts: Effort[] = [
-  { name: 'Platform rebuild', rank: 5, lastTouched: iso(-24), daysActive30: 14 },
-  { name: 'Code review improvements', rank: 4, lastTouched: iso(-48), daysActive30: 6 },
-  { name: 'Ideaverse HQ', rank: 3, lastTouched: iso(-1), daysActive30: 1 },
-  { name: 'Reporting cleanup', rank: 2, lastTouched: null, daysActive30: 0 },
+  effort('Platform rebuild', 'Efforts/Active', 5, iso(-24), 14),
+  effort('Code review improvements', 'Efforts/Active', 4, iso(-48), 6),
+  effort('Ideaverse HQ', 'Efforts/Active', 3, iso(-1), 1),
+  effort('Reporting cleanup', 'Efforts/Active', 2, null, 0),
+  effort('Garden redesign', 'Efforts/Simmering', 2, iso(-24 * 40), 0),
+  effort('Reading list', 'Efforts/Simmering', 1, iso(-24 * 5), 2),
 ]
 
 const wait = <T,>(v: T) => new Promise<T>((r) => setTimeout(() => r(v), 150))
@@ -55,7 +60,7 @@ const wait = <T,>(v: T) => new Promise<T>((r) => setTimeout(() => r(v), 150))
 export const sampleSource: DataSource = {
   today: () => wait(today),
   skills: () => wait(skills),
-  runs: () => wait(runs),
+  runs: (skillId) => wait(runs.filter((r) => skillId === undefined || r.skillId === skillId)),
   efforts: () => wait(efforts),
   async runSkill(skillId) {
     const run: Run = { id: crypto.randomUUID(), skillId, status: 'running', startedAt: new Date().toISOString() }
@@ -64,5 +69,11 @@ export const sampleSource: DataSource = {
       runs = runs.map((r) => (r.id === run.id ? { ...r, status: 'ok', endedAt: new Date().toISOString(), outputLink: 'obsidian://open' } : r))
     }, 4000)
     return run
+  },
+  async pinSkill(skillId, pinned) {
+    skills = skills.map((s) => (s.id === skillId ? { ...s, pinned } : s))
+    const skill = skills.find((s) => s.id === skillId)
+    if (!skill) throw new Error(`No skill with id "${skillId}"`)
+    return wait(skill)
   },
 }

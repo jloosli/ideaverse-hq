@@ -3,8 +3,10 @@ import { CalendarClock, FileText, ListTodo, Target } from 'lucide-react'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { BigThings } from '@/components/BigThings'
 import { CommandMenu } from '@/components/CommandMenu'
+import { EffortsView } from '@/components/EffortsView'
 import { RecentRuns } from '@/components/RecentRuns'
 import { SkillPanel } from '@/components/SkillPanel'
+import { SkillsView } from '@/components/SkillsView'
 import { StatCard } from '@/components/StatCard'
 import { type TerminalSession, TerminalView } from '@/components/TerminalView'
 import { Button } from '@/components/ui/button'
@@ -13,7 +15,7 @@ import type { Effort, Meeting, Run, Skill, Today } from '@/data/types'
 import { fmtDay, fmtTime } from '@/lib/time'
 
 type Loaded = [Today, Skill[], Effort[], Run[]]
-type View = 'today' | 'terminal'
+type View = 'today' | 'skills' | 'efforts' | 'terminal'
 const loadAll = (): Promise<Loaded> => Promise.all([source.today(), source.skills(), source.efforts(), source.runs()])
 
 export default function App() {
@@ -75,6 +77,29 @@ export default function App() {
     return () => clearInterval(t)
   }, [runs, refreshRuns])
 
+  // Skills and manual edits add daily-note links, so read efforts again each time the tab opens.
+  // A refresh that returns after the tab was left is dropped, so an older read can't overwrite a newer one.
+  useEffect(() => {
+    if (view !== 'efforts') return
+    let current = true
+    source.efforts().then((e) => current && setEfforts(e), () => {})
+    return () => {
+      current = false
+    }
+  }, [view])
+
+  const loadHistory = useCallback((skillId: string) => source.runs(skillId), [])
+
+  const pin = async (skill: Skill, pinned: boolean) => {
+    setNotice(null)
+    try {
+      const updated = await source.pinSkill(skill.id, pinned)
+      setSkills((list) => list.map((s) => (s.id === updated.id ? updated : s)))
+    } catch (err) {
+      setNotice({ text: `Couldn't ${pinned ? 'pin' : 'unpin'} ${skill.label}: ${err instanceof Error ? err.message : String(err)}`, kind: 'error' })
+    }
+  }
+
   const run = async (skill: Skill) => {
     setNotice(null)
     try {
@@ -99,8 +124,8 @@ export default function App() {
         <Tabs value={view} onValueChange={(v) => setView(v as View)} className="flex-1">
           <TabsList>
             <TabsTrigger value="today">Today</TabsTrigger>
-            <TabsTrigger value="skills" disabled>Skills</TabsTrigger>
-            <TabsTrigger value="efforts" disabled>Efforts</TabsTrigger>
+            <TabsTrigger value="skills">Skills</TabsTrigger>
+            <TabsTrigger value="efforts">Efforts</TabsTrigger>
             <TabsTrigger value="terminal">Terminal</TabsTrigger>
           </TabsList>
         </Tabs>
@@ -110,7 +135,7 @@ export default function App() {
         <span className="text-sm text-muted-foreground">{fmtDay(new Date().toISOString())}</span>
       </header>
 
-      {view === 'today' && loadError && (
+      {view !== 'terminal' && loadError && (
         <main className="mx-auto grid max-w-6xl justify-items-start gap-3 px-6 pb-10">
           <p className="text-sm">Couldn't load the dashboard: {loadError}</p>
           <p className="text-sm text-muted-foreground">Is the server running? Check the terminal running npm run dev.</p>
@@ -118,17 +143,32 @@ export default function App() {
         </main>
       )}
 
+      {view !== 'terminal' && notice && (
+        <div className="mx-auto max-w-6xl px-6 pb-4">
+          <div
+            role={notice.kind === 'error' ? 'alert' : 'status'}
+            className={`flex items-center justify-between gap-3 rounded-md border px-4 py-2 text-sm ${notice.kind === 'error' ? 'border-destructive/50 text-destructive' : 'border-border'}`}
+          >
+            <span>{notice.text}</span>
+            <Button variant="ghost" size="sm" onClick={() => setNotice(null)}>Dismiss</Button>
+          </div>
+        </div>
+      )}
+
+      {view === 'skills' && today && !loadError && (
+        <main className="mx-auto max-w-6xl px-6 pb-10">
+          <SkillsView skills={skills} runs={runs} loadHistory={loadHistory} onRun={run} onPin={pin} />
+        </main>
+      )}
+
+      {view === 'efforts' && today && !loadError && (
+        <main className="mx-auto max-w-6xl px-6 pb-10">
+          <EffortsView efforts={efforts} />
+        </main>
+      )}
+
       {view === 'today' && today && !loadError && (
         <main className="mx-auto grid max-w-6xl gap-4 px-6 pb-10">
-          {notice && (
-            <div
-              role={notice.kind === 'error' ? 'alert' : 'status'}
-              className={`flex items-center justify-between gap-3 rounded-md border px-4 py-2 text-sm ${notice.kind === 'error' ? 'border-destructive/50 text-destructive' : 'border-border'}`}
-            >
-              <span>{notice.text}</span>
-              <Button variant="ghost" size="sm" onClick={() => setNotice(null)}>Dismiss</Button>
-            </div>
-          )}
           <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <StatCard label="Open commitments" icon={<ListTodo className="size-4" />} value={today.openCommitments} detail={`${today.addedToday} added today`} />
             <StatCard

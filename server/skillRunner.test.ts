@@ -174,6 +174,18 @@ describe('skill runner', () => {
     expect(run.status).toBe('ok')
   })
 
+  it('lists one skill\'s runs even when other skills have run more often since', async () => {
+    const line = (id: string, skillId: string, minute: number) =>
+      JSON.stringify({ id, skillId, status: 'ok', startedAt: `2026-03-15T10:${String(minute).padStart(2, '0')}:00.000Z`, exitCode: 0 })
+    const busy = Array.from({ length: 25 }, (_, i) => line(`busy-${i}`, 'write-note', i + 10))
+    mkdirSync(path.dirname(runLog), { recursive: true })
+    writeFileSync(runLog, [line('rare', 'crash', 1), ...busy].join('\n') + '\n')
+    const r = await runner()
+    expect((await r.runs()).map((x) => x.id)).not.toContain('rare')
+    expect((await r.runs('crash')).map((x) => x.id)).toEqual(['rare'])
+    expect((await r.runs('write-note')).every((x) => x.skillId === 'write-note')).toBe(true)
+  })
+
   it('marks runs that were running when the server stopped as failed', async () => {
     const before = await runner()
     const orphan = await before.runSkill('slow')

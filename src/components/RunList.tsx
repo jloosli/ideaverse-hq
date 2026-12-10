@@ -1,0 +1,50 @@
+import { useState } from 'react'
+import { ArrowUpRight, CircleCheck, CircleX, LoaderCircle } from 'lucide-react'
+import type { Run } from '@/data/types'
+import { fmtTime, fmtWhen } from '@/lib/time'
+
+/** The run's status as an icon, with the word for screen readers. */
+export const RunStatusIcon = ({ status }: { status: Run['status'] }) => (
+  <>
+    {status === 'running' ? (
+      <LoaderCircle aria-hidden className="size-4 animate-spin text-primary" />
+    ) : status === 'ok' ? (
+      <CircleCheck aria-hidden className="size-4 text-emerald-400" />
+    ) : (
+      <CircleX aria-hidden className="size-4 text-destructive" />
+    )}
+    <span className="sr-only">{status === 'ok' ? 'succeeded' : status}</span>
+  </>
+)
+
+/** Runs newest first, each with its time, the note it wrote, and the output of a failed run. label names the skill when the list mixes skills. */
+export function RunList({ runs, label }: { runs: Run[]; label?: (skillId: string) => string }) {
+  const [open, setOpen] = useState<string | null>(null)
+  return (
+    <ul className="divide-y divide-border">
+      {runs.map((r) => (
+        <li key={r.id} className="py-2.5 first:pt-0 last:pb-0">
+          <div className="flex items-center gap-3 text-sm">
+            <RunStatusIcon status={r.status} />
+            {label && <span className="flex-1">{label(r.skillId)}</span>}
+            <span className={`text-muted-foreground ${label ? '' : 'flex-1'}`}>
+              {fmtWhen(r.startedAt)}
+              {r.endedAt && fmtWhen(r.startedAt) !== 'yesterday' ? `–${fmtTime(r.endedAt)}` : ''}
+            </span>
+            {r.outputLink && (
+              <a href={r.outputLink} className="flex items-center gap-1 text-muted-foreground hover:text-foreground">
+                note <ArrowUpRight className="size-3.5" />
+              </a>
+            )}
+            {r.tail && (
+              <button onClick={() => setOpen(open === r.id ? null : r.id)} className="text-muted-foreground hover:text-foreground">
+                {open === r.id ? 'hide' : 'output'}
+              </button>
+            )}
+          </div>
+          {open === r.id && r.tail && <pre className="mt-2 overflow-x-auto rounded-md bg-muted p-3 text-xs">{r.tail}</pre>}
+        </li>
+      ))}
+    </ul>
+  )
+}

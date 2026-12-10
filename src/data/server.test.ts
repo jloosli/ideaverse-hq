@@ -27,6 +27,14 @@ describe('server source', () => {
     expect(calls.at(-1)).toBe(`POST /api/skills/${skillId}/run`)
   })
 
+  it('pins a skill with POST /api/skills/:id/pin', async () => {
+    const skill = (await sampleSource.skills()).find((s) => !s.pinned)!
+    expect(await source.pinSkill(skill.id, true)).toMatchObject({ id: skill.id, pinned: true })
+    expect(calls.at(-1)).toBe(`POST /api/skills/${skill.id}/pin`)
+    expect((await source.skills()).find((s) => s.id === skill.id)?.pinned).toBe(true)
+    await source.pinSkill(skill.id, false)
+  })
+
   it('rejects when the server answers with an error', async () => {
     const failing = createServerSource(() => Promise.resolve(new Response('nope', { status: 500 })))
     await expect(failing.today()).rejects.toThrow(/500/)
