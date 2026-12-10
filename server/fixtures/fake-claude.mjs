@@ -29,6 +29,13 @@ if (prompt === '/write-note') {
   for (let i = 0; i < 4; i++) toolUse('Edit', { file_path: `${process.cwd()}/Calendar/Yesterday.md` }, { error: 'String to replace not found in file.' })
   for (let i = 0; i < 3; i++) toolUse('Edit', { file_path: `${process.cwd()}/Calendar/Today.md` })
   result('Daily note updated. Calendar chain: previous → [[Yesterday]]')
+} else if (prompt === '/emphasis') {
+  mkdirSync('Notes', { recursive: true })
+  writeFileSync('Notes/Primary.md', '# Primary\n')
+  writeFileSync('Notes/Other.md', '# Other\n')
+  toolUse('Write', { file_path: `${process.cwd()}/Notes/Primary.md` })
+  for (let i = 0; i < 3; i++) toolUse('Edit', { file_path: `${process.cwd()}/Notes/Other.md` })
+  result('Wrote **Notes/Primary.md** and tidied another note.')
 } else if (prompt === '/crash') {
   for (let i = 1; i <= 60; i++) console.log(`progress line ${i}`)
   console.error('fatal: something broke')

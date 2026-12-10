@@ -1,4 +1,4 @@
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -18,6 +18,7 @@ const skills = [
   skill('denied', '/denied'),
   skill('slow', '/slow'),
   skill('args', '/args'),
+  skill('emphasis', '/emphasis'),
 ]
 
 let dir: string
@@ -58,6 +59,38 @@ describe('skill runner', () => {
     const run = await finished(r, (await r.runSkill('edit-quietly')).id)
     expect(run.status).toBe('ok')
     expect(run.outputLink).toBe('obsidian://open?vault=Test%20Vault&file=Calendar%2FToday.md')
+  })
+
+  it('reads a note path the result puts in bold', async () => {
+    const r = await runner()
+    const run = await finished(r, (await r.runSkill('emphasis')).id)
+    expect(run.outputLink).toBe('obsidian://open?vault=Test%20Vault&file=Notes%2FPrimary.md')
+  })
+
+  it('links the written note when VAULT_PATH is a symlink to the vault', async () => {
+    const link = path.join(dir, 'vault-link')
+    symlinkSync(vaultPath, link)
+    const r = await createSkillRunner({ skills, vaultPath: link, vaultName: 'Test Vault', command: fakeClaude, runLog })
+    const run = await finished(r, (await r.runSkill('edit-quietly')).id)
+    expect(run.outputLink).toBe('obsidian://open?vault=Test%20Vault&file=Calendar%2FToday.md')
+  })
+
+  it('stops its runs when the server shuts down, and records them as failed', async () => {
+    const r = await runner()
+    const started = await r.runSkill('slow')
+    await r.stop()
+    const run = (await r.runs()).find((x) => x.id === started.id)!
+    expect(run).toMatchObject({ status: 'failed' })
+    expect(run.tail).toMatch(/server stopped/)
+  })
+
+  it('shows a run as ended even when its last line could not be logged', async () => {
+    const r = await runner()
+    const started = await r.runSkill('slow')
+    chmodSync(runLog, 0o444)
+    const run = await finished(r, started.id)
+    chmodSync(runLog, 0o644)
+    expect(run.status).toBe('ok')
   })
 
   it('fails a run that exits non-zero and keeps the last 40 lines of its output', async () => {

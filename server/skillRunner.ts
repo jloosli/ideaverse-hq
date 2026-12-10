@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { stat } from 'node:fs/promises'
+import { realpath, stat } from 'node:fs/promises'
 import path from 'node:path'
 import type { Run } from '../src/data/types'
 import type { SkillConfig } from './config'
@@ -30,18 +30,23 @@ const publicRun = (logged: LoggedRun): Run => {
 /** Starts background skills as `claude -p` in the vault and keeps their runs in the run log. */
 export async function createSkillRunner(opts: SkillRunnerOptions) {
   const log = await openRunLog(opts.runLog)
+  // claude reports real paths, so compare against the vault's real path, not a symlink to it.
+  const vaultPath = await realpath(opts.vaultPath)
   const running = new Map<string, Run>() // by skill id
+  const children = new Map<string, { kill: () => void; ended: Promise<void> }>() // by run id
+  let stopping = false
 
   async function finish(run: Run, progress: Progress, exitCode: number | null, startError?: Error) {
     const denied = [...progress.denied]
     const ok = !startError && exitCode === 0 && !progress.isError && denied.length === 0
     const ended: LoggedRun = { ...run, status: ok ? 'ok' : 'failed', endedAt: new Date().toISOString(), exitCode }
     if (ok) {
-      const note = await outputNote(opts.vaultPath, progress, Date.parse(run.startedAt))
+      const note = await outputNote(vaultPath, progress, Date.parse(run.startedAt))
       if (note) ended.outputLink = obsidianLink(opts.vaultName, note)
     } else {
       const lines = [...progress.lines]
       if (startError) lines.push(`Could not start ${opts.command[0]}: ${startError.message}`)
+      else if (stopping) lines.push('Stopped: server stopped')
       else if (exitCode !== 0) lines.push(`claude exited with code ${exitCode}`)
       for (const tool of denied) lines.push(`Denied tool: ${tool}. Add it to this skill's allowedTools in config.local.json.`)
       ended.tail = lines.slice(-TAIL_LINES).join('\n')
@@ -51,6 +56,14 @@ export async function createSkillRunner(opts: SkillRunnerOptions) {
   }
 
   return {
+    /** Stops every run still going and records it as failed. Call before the server exits. */
+    async stop() {
+      stopping = true
+      const live = [...children.values()]
+      live.forEach((c) => c.kill())
+      await Promise.all(live.map((c) => c.ended))
+    },
+
     runs: async (): Promise<Run[]> => log.list().slice(0, LIST_LIMIT).map(publicRun),
 
     async runSkill(skillId: string): Promise<Run> {
@@ -73,16 +86,23 @@ export async function createSkillRunner(opts: SkillRunnerOptions) {
       const args = [...lead, '-p', skill.prompt, '--output-format', 'stream-json', '--verbose', '--permission-mode', 'dontAsk']
       if (skill.allowedTools?.length) args.push('--allowedTools', ...skill.allowedTools)
       // No shell: the prompt and tool list go to claude as plain arguments.
-      const child = spawn(program, args, { cwd: opts.vaultPath, stdio: ['ignore', 'pipe', 'pipe'] })
-      const progress = new Progress(opts.vaultPath)
+      const child = spawn(program, args, { cwd: vaultPath, stdio: ['ignore', 'pipe', 'pipe'] })
+      const progress = new Progress(vaultPath)
       child.stdout.setEncoding('utf8').on('data', (chunk: string) => progress.stdout(chunk))
       child.stderr.setEncoding('utf8').on('data', (chunk: string) => progress.stderr(chunk))
       let settled = false
+      let ended!: () => void
+      children.set(run.id, { kill: () => child.kill('SIGTERM'), ended: new Promise((done) => (ended = done)) })
       const settle = (code: number | null, err?: Error) => {
         if (settled) return
         settled = true
         progress.flush()
-        finish(run, progress, code, err).catch((e) => console.error(`Could not record run ${run.id}: ${(e as Error).message}`))
+        finish(run, progress, code, err)
+          .catch((e) => console.error(`Could not record run ${run.id}: ${(e as Error).message}`))
+          .finally(() => {
+            children.delete(run.id)
+            ended()
+          })
       }
       child.once('error', (err) => settle(null, err))
       child.once('close', (code) => settle(code))
@@ -207,7 +227,7 @@ function namedNotes(progress: Progress): string[] {
   for (const line of progress.result.split('\n')) {
     for (const m of line.matchAll(/\.md\b/gi)) {
       const before = line.slice(0, m.index + 3)
-      const starts = [0, ...[...before.matchAll(/[\s`'"([:→]/g)].map((s) => s.index + 1)]
+      const starts = [0, ...[...before.matchAll(/[\s`'"([:→*]/g)].map((s) => s.index + 1)]
       for (const start of starts) {
         const candidate = progress.inVault(before.slice(start).trim())
         if (candidate && !found.includes(candidate)) found.push(candidate)

@@ -37,4 +37,11 @@ const runner = await createSkillRunner({
 })
 const source = configuredSource(vaultSource(config), { skills: config.skills, vaultPath: config.vaultPath, runner })
 const server = await startServer({ source, port })
+
+// tsx watch restarts the server on every save. Stop the runs first, so no claude keeps editing the vault unwatched.
+for (const signal of ['SIGINT', 'SIGTERM'] as const) {
+  process.once(signal, () => {
+    runner.stop().finally(() => process.exit(0))
+  })
+}
 console.log(`API listening on http://${server.address}:${server.port}`)

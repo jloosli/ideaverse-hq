@@ -40,6 +40,9 @@ export async function openRunLog(file: string): Promise<RunLog> {
   if (text && !text.endsWith('\n')) await appendFile(file, '\n')
 
   const save = async (run: LoggedRun) => {
+    // A run that has ended shows as ended even if its line can't be written.
+    // A new run shows only once its line is on disk.
+    if (run.status !== 'running') runs.set(run.id, run)
     await appendFile(file, JSON.stringify(run) + '\n')
     runs.set(run.id, run)
   }
