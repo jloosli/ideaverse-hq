@@ -10,7 +10,7 @@ import { obsidianLink } from './obsidian'
 import { addDays, atTime, type Day, localDay, startOfDay } from './dates'
 import { itemText, parseNote, section, type Task, tasks, wikilinkTargets } from './markdown'
 
-export type VaultConfig = Omit<Config, 'skills'>
+export type VaultConfig = Omit<Config, 'skillsFolder' | 'pinnedSkills'>
 export type Clock = () => Date
 
 // "(from: Weekly Standup)" or "(from: Weekly Standup, due: 6/24)"; the due date is kept as written.

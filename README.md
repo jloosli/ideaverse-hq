@@ -75,17 +75,17 @@ node-pty is a native module. Its macOS build ships without the execute bit on `s
 Nothing about a particular vault goes in this repo. Both config files are ignored by git:
 
 - `.env` holds `VAULT_PATH`, the vault's absolute path. See `.env.example`.
-- `config.local.json` describes the vault's layout and the skill list. Copy `config.example.json` and fill it in.
+- `config.local.json` describes the vault's layout and which skills are pinned. Copy `config.example.json` and fill it in.
+
+The skills themselves are defined in the vault. See [Skills](#skills).
 
 The server checks both at startup and exits with a message if one is wrong. It stops when:
 
 - `VAULT_PATH` is not set.
 - `config.local.json` is missing, can't be read, or isn't valid JSON.
-- A key is missing or has the wrong type. The message names the key, e.g. `skills[0].mode`.
+- A key is missing or has the wrong type. The message names the key, e.g. `headings.commitments`.
 - `commitmentsSince` is not a date like `2026-01-31`.
-- A skill's `mode` is not `background` or `terminal`.
-- A `background` skill has no `allowedTools`.
-- Two skills share an `id`.
+- It still has a `skills` list. Move each skill's settings into its `SKILL.md`.
 
 | Key | What it is |
 | --- | --- |
@@ -95,9 +95,37 @@ The server checks both at startup and exits with a message if one is wrong. It s
 | `effortFolders` | Folders that hold active efforts |
 | `commitmentsSince` | ISO date. Open commitments before it are ignored |
 | `noteStatusFile` | Path in the vault to the daily-note skill's state file |
-| `skills[]` | `id`, `label`, `description`, `mode` (`background` or `terminal`), `pinned`, `prompt` (passed to `claude -p` in the background, or to `claude` in the Terminal tab), and `allowedTools` (required for `background` skills) |
+| `skillsFolder` | The vault folder with one folder per skill, each holding a `SKILL.md` |
+| `pinnedSkills` | Ids of the skills pinned to the Today screen. The Pin button on the Skills tab rewrites this list. Optional |
 
-The skill buttons and the ⌘K list show the skills from `config.local.json`.
+## Skills
+
+A skill shows up in HQ when its `SKILL.md` frontmatter has a `metadata.hq` block. The skill's id is its folder name. HQ re-reads the skills on every request, so a new or changed skill appears without a restart.
+
+```yaml
+---
+name: daily-note
+description: Long trigger text for Claude
+metadata:
+  hq:
+    label: Process daily note
+    description: Fold today's meetings into the daily note
+    mode: background
+    allowedTools:
+      - Read
+      - Edit
+---
+```
+
+| Key | What it is |
+| --- | --- |
+| `label` | The button text |
+| `description` | One line for the Skills tab and ⌘K. The skill's own `description` is trigger text for Claude, too long to show |
+| `mode` | `background` runs `claude -p` with no questions; `terminal` opens `claude` in the Terminal tab |
+| `allowedTools` | The tools a `background` run may use, passed to `--allowedTools`. Required for `background` skills. A run that needs a tool not on the list fails and names it |
+| `prompt` | Optional. Defaults to `Run the <id> skill: read <skillsFolder>/<id>/SKILL.md and follow it.` |
+
+The block sits under `metadata` because skill tooling, such as skill-creator's validator, rejects unknown top-level keys. A skill with a bad block is left out, and the server logs a warning naming the file and key.
 
 ## What the server reads from the vault
 

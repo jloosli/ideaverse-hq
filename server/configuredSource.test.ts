@@ -6,14 +6,14 @@ import { loadConfig, type SkillConfig } from './config'
 import { configuredSource } from './configuredSource'
 
 const skills: SkillConfig[] = [
-  { id: 'alpha', label: 'Alpha', description: 'First', mode: 'background', pinned: true, prompt: '/alpha', allowedTools: ['Read'] },
-  { id: 'beta', label: 'Beta', description: 'Second', mode: 'terminal', pinned: false, prompt: "/beta what's new" },
+  { id: 'alpha', label: 'Alpha', description: 'First', mode: 'background', prompt: '/alpha', allowedTools: ['Read'] },
+  { id: 'beta', label: 'Beta', description: 'Second', mode: 'terminal', prompt: "/beta what's new" },
 ]
 
 describe('server with a config', () => {
-  const app = createApp(configuredSource(sampleSource, { skills, runner: sampleSource }))
+  const app = createApp(configuredSource(sampleSource, { skills: async () => skills, pinned: ['alpha'], runner: sampleSource }))
 
-  it('GET /api/skills returns the configured skills', async () => {
+  it('GET /api/skills returns the vault skills with their pins', async () => {
     const body = await (await app.request('/api/skills')).json()
     expect(body).toEqual([
       { id: 'alpha', label: 'Alpha', description: 'First', mode: 'background', pinned: true },
@@ -41,7 +41,8 @@ describe('pinning a skill', () => {
   const fakeFile = (text: string) => ({ text, read: async function () { return this.text }, write: async function (t: string) { this.text = t } })
   const start = (file: ReturnType<typeof fakeFile>) => {
     const config = loadConfig({ env: { VAULT_PATH: '/vault' }, readFile: () => file.text })
-    return createApp(configuredSource(sampleSource, { skills: config.skills, runner: sampleSource, configFile: file }))
+    const vaultSkills = [{ ...skills[0], id: 'daily-note' }, { ...skills[1], id: 'weekly-review' }]
+    return createApp(configuredSource(sampleSource, { skills: async () => vaultSkills, pinned: config.pinnedSkills, runner: sampleSource, configFile: file }))
   }
   const pin = (app: ReturnType<typeof createApp>, id: string, body: unknown, headers: Record<string, string> = {}) =>
     app.request(`/api/skills/${id}/pin`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body) })
