@@ -64,4 +64,6 @@ export interface DataSource {
   runs(): Promise<Run[]>
   efforts(): Promise<Effort[]>
   runSkill(skillId: string): Promise<Run>
+  /** The shell command that runs a terminal-mode skill. */
+  terminalCommand(skillId: string): Promise<string>
 }

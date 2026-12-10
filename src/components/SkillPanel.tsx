@@ -1,4 +1,4 @@
-import { Play } from 'lucide-react'
+import { LoaderCircle, Play, SquareTerminal } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import type { Run, Skill } from '@/data/types'
@@ -28,7 +28,13 @@ export function SkillPanel({ skills, runs, onRun, onOpenMenu }: Props) {
               disabled={running.has(s.id)}
               onClick={() => onRun(s)}
             >
-              <Play className="size-4 text-primary" />
+              {running.has(s.id) ? (
+                <LoaderCircle className="size-4 animate-spin text-primary" />
+              ) : s.mode === 'terminal' ? (
+                <SquareTerminal className="size-4 text-primary" />
+              ) : (
+                <Play className="size-4 text-primary" />
+              )}
               <span className="flex flex-col">
                 <span>{s.label}</span>
                 <span className="text-xs font-normal text-muted-foreground">{s.description}</span>

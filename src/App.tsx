@@ -21,7 +21,7 @@ export default function App() {
   const [efforts, setEfforts] = useState<Effort[]>([])
   const [menuOpen, setMenuOpen] = useState(false)
   const [loadError, setLoadError] = useState<string | null>(null)
-  const [runError, setRunError] = useState<string | null>(null)
+  const [notice, setNotice] = useState<{ text: string; kind: 'info' | 'error' } | null>(null)
 
   const refreshRuns = useCallback(() => source.runs().then(setRuns), [])
 
@@ -50,12 +50,20 @@ export default function App() {
   }, [runs, refreshRuns])
 
   const run = async (skill: Skill) => {
-    setRunError(null)
+    setNotice(null)
     try {
+      if (skill.mode === 'terminal') {
+        // #4 opens these in the terminal tab. Until then, hand over the command.
+        // Safari needs the clipboard write to start during the click, so hand it the command as a promise.
+        const text = source.terminalCommand(skill.id).then((command) => new Blob([command], { type: 'text/plain' }))
+        await navigator.clipboard.write([new ClipboardItem({ 'text/plain': text })])
+        setNotice({ text: `Copied the command for ${skill.label}. Paste it into a terminal to run it.`, kind: 'info' })
+        return
+      }
       await source.runSkill(skill.id)
       await refreshRuns()
     } catch (err) {
-      setRunError(`Couldn't run ${skill.label}: ${err instanceof Error ? err.message : String(err)}. Is the server running?`)
+      setNotice({ text: `Couldn't run ${skill.label}: ${err instanceof Error ? err.message : String(err)}. Is the server running?`, kind: 'error' })
     }
   }
 
@@ -93,10 +101,13 @@ export default function App() {
 
       {today && !loadError && (
         <main className="mx-auto grid max-w-6xl gap-4 px-6 pb-10">
-          {runError && (
-            <div role="alert" className="flex items-center justify-between gap-3 rounded-md border border-destructive/50 px-4 py-2 text-sm text-destructive">
-              <span>{runError}</span>
-              <Button variant="ghost" size="sm" onClick={() => setRunError(null)}>Dismiss</Button>
+          {notice && (
+            <div
+              role={notice.kind === 'error' ? 'alert' : 'status'}
+              className={`flex items-center justify-between gap-3 rounded-md border px-4 py-2 text-sm ${notice.kind === 'error' ? 'border-destructive/50 text-destructive' : 'border-border'}`}
+            >
+              <span>{notice.text}</span>
+              <Button variant="ghost" size="sm" onClick={() => setNotice(null)}>Dismiss</Button>
             </div>
           )}
           <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">

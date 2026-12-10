@@ -1,0 +1,184 @@
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { Run } from '../src/data/types'
+import type { SkillConfig } from './config'
+import { createSkillRunner } from './skillRunner'
+
+const fakeClaude = [process.execPath, new URL('./fixtures/fake-claude.mjs', import.meta.url).pathname]
+
+const skill = (id: string, prompt: string): SkillConfig =>
+  ({ id, label: id, description: id, mode: 'background', pinned: true, prompt, allowedTools: ['Read', 'Edit'] })
+
+const skills = [
+  skill('write-note', '/write-note'),
+  skill('edit-quietly', '/edit-quietly'),
+  skill('crash', '/crash'),
+  skill('denied', '/denied'),
+  skill('slow', '/slow'),
+  skill('args', '/args'),
+  skill('emphasis', '/emphasis'),
+]
+
+let dir: string
+let vaultPath: string
+let runLog: string
+beforeEach(() => {
+  dir = realpathSync(mkdtempSync(path.join(tmpdir(), 'hq-runs-')))
+  vaultPath = path.join(dir, 'vault')
+  runLog = path.join(dir, 'state', 'runs.jsonl')
+  mkdirSync(vaultPath)
+})
+afterEach(() => rmSync(dir, { recursive: true, force: true }))
+
+const runner = () => createSkillRunner({ skills, vaultPath, vaultName: 'Test Vault', command: fakeClaude, runLog })
+
+async function finished(r: Awaited<ReturnType<typeof runner>>, id: string): Promise<Run> {
+  return vi.waitFor(async () => {
+    const run = (await r.runs()).find((x) => x.id === id)
+    if (!run || run.status === 'running') throw new Error('still running')
+    return run
+  }, { timeout: 5000, interval: 20 })
+}
+
+describe('skill runner', () => {
+  it('returns a running run straight away, then ends ok with a link to the note the result names', async () => {
+    const r = await runner()
+    const started = await r.runSkill('write-note')
+    expect(started).toMatchObject({ skillId: 'write-note', status: 'running' })
+    const run = await finished(r, started.id)
+    expect(run.status).toBe('ok')
+    expect(run.outputLink).toBe('obsidian://open?vault=Test%20Vault&file=Notes%2FFake%20Output.md')
+    expect(run.endedAt).toBeDefined()
+    expect(run.tail).toBeUndefined()
+  })
+
+  it('links to the note the run wrote most when the result names none by path', async () => {
+    const r = await runner()
+    const run = await finished(r, (await r.runSkill('edit-quietly')).id)
+    expect(run.status).toBe('ok')
+    expect(run.outputLink).toBe('obsidian://open?vault=Test%20Vault&file=Calendar%2FToday.md')
+  })
+
+  it('reads a note path the result puts in bold', async () => {
+    const r = await runner()
+    const run = await finished(r, (await r.runSkill('emphasis')).id)
+    expect(run.outputLink).toBe('obsidian://open?vault=Test%20Vault&file=Notes%2FPrimary.md')
+  })
+
+  it('links the written note when VAULT_PATH is a symlink to the vault', async () => {
+    const link = path.join(dir, 'vault-link')
+    symlinkSync(vaultPath, link)
+    const r = await createSkillRunner({ skills, vaultPath: link, vaultName: 'Test Vault', command: fakeClaude, runLog })
+    const run = await finished(r, (await r.runSkill('edit-quietly')).id)
+    expect(run.outputLink).toBe('obsidian://open?vault=Test%20Vault&file=Calendar%2FToday.md')
+  })
+
+  it('stops its runs when the server shuts down, and records them as failed', async () => {
+    const r = await runner()
+    const started = await r.runSkill('slow')
+    await r.stop()
+    const run = (await r.runs()).find((x) => x.id === started.id)!
+    expect(run).toMatchObject({ status: 'failed' })
+    expect(run.tail).toMatch(/server stopped/)
+  })
+
+  it('starts no new run once the server is shutting down', async () => {
+    const r = await runner()
+    const starting = r.runSkill('slow') // still writing its first log line when stop() begins
+    await r.stop()
+    await expect(starting).rejects.toThrow(/shutting down/)
+    await expect(r.runSkill('write-note')).rejects.toThrow(/shutting down/)
+    expect((await r.runs()).every((x) => x.status !== 'running')).toBe(true)
+  })
+
+  it('shows a run as ended even when its last line could not be logged', async () => {
+    const r = await runner()
+    const started = await r.runSkill('slow')
+    chmodSync(runLog, 0o444)
+    const run = await finished(r, started.id)
+    chmodSync(runLog, 0o644)
+    expect(run.status).toBe('ok')
+  })
+
+  it('fails a run that exits non-zero and keeps the last 40 lines of its output', async () => {
+    const r = await runner()
+    const run = await finished(r, (await r.runSkill('crash')).id)
+    expect(run.status).toBe('failed')
+    const lines = run.tail!.split('\n')
+    expect(lines).toHaveLength(40)
+    expect(run.tail).toContain('fatal: something broke')
+    expect(run.tail).toContain('exited with code 2')
+    expect(run.tail).not.toContain('progress line 20\n')
+    expect(run.outputLink).toBeUndefined()
+  })
+
+  it('fails a run that was denied a tool and names the tool', async () => {
+    const r = await runner()
+    const run = await finished(r, (await r.runSkill('denied')).id)
+    expect(run.status).toBe('failed')
+    expect(run.tail).toMatch(/Denied tool: Bash/)
+  })
+
+  it('returns the running run when the skill is started again', async () => {
+    const r = await runner()
+    const first = await r.runSkill('slow')
+    const second = await r.runSkill('slow')
+    expect(second.id).toBe(first.id)
+    await finished(r, first.id)
+    expect((await r.runSkill('slow')).id).not.toBe(first.id)
+  })
+
+  it('runs claude in the vault with the prompt, stream-json and the allowed tools', async () => {
+    const r = await runner()
+    expect((await finished(r, (await r.runSkill('args')).id)).status).toBe('ok')
+    // The fake writes its arguments into its working directory, so finding them in the vault checks the cwd too.
+    const args = JSON.parse(readFileSync(path.join(vaultPath, '.fake-claude-args.json'), 'utf8'))
+    expect(args).toEqual(['-p', '/args', '--output-format', 'stream-json', '--verbose', '--permission-mode', 'dontAsk', '--allowedTools', 'Read', 'Edit'])
+  })
+
+  it('fails a run whose command cannot start, and says so', async () => {
+    const r = await createSkillRunner({ skills, vaultPath, vaultName: 'V', command: [path.join(dir, 'no-such-claude')], runLog })
+    const run = await finished(r, (await r.runSkill('write-note')).id)
+    expect(run.status).toBe('failed')
+    expect(run.tail).toMatch(/Could not start .*no-such-claude/)
+  })
+
+  it('keeps runs across a restart, newest first', async () => {
+    const before = await runner()
+    const older = await finished(before, (await before.runSkill('write-note')).id)
+    const newer = await finished(before, (await before.runSkill('crash')).id)
+    const after = await runner()
+    expect((await after.runs()).map((r) => r.id)).toEqual([newer.id, older.id])
+    expect((await after.runs())[1]).toEqual(older)
+  })
+
+  it('keeps new runs readable after a crash left half a line at the end of the log', async () => {
+    mkdirSync(path.dirname(runLog), { recursive: true })
+    writeFileSync(runLog, '{"id":"half-writ')
+    const r = await runner()
+    const started = await r.runSkill('write-note')
+    await finished(r, started.id)
+    expect((await (await runner()).runs()).find((x) => x.id === started.id)?.status).toBe('ok')
+  })
+
+  it('does not hold a skill as running when the run could not be logged', async () => {
+    const r = await runner()
+    mkdirSync(path.dirname(runLog), { recursive: true })
+    writeFileSync(runLog, '')
+    chmodSync(runLog, 0o444)
+    await expect(r.runSkill('write-note')).rejects.toThrow()
+    chmodSync(runLog, 0o644)
+    const run = await finished(r, (await r.runSkill('write-note')).id)
+    expect(run.status).toBe('ok')
+  })
+
+  it('marks runs that were running when the server stopped as failed', async () => {
+    const before = await runner()
+    const orphan = await before.runSkill('slow')
+    const after = await runner() // a new server over the same log while the old run is still going
+    expect((await after.runs()).find((r) => r.id === orphan.id)).toMatchObject({ status: 'failed', tail: 'server restarted' })
+    await finished(before, orphan.id) // let the old process end before the temp dir goes
+  })
+})

@@ -21,10 +21,16 @@ describe('server source', () => {
   })
 
   it('runs a skill with POST /api/skills/:id/run', async () => {
-    const skillId = (await sampleSource.skills()).at(-1)!.id
+    const skillId = (await sampleSource.skills()).find((s) => s.mode === 'background')!.id
     const run = await source.runSkill(skillId)
     expect(run).toMatchObject({ skillId, status: 'running' })
     expect(calls.at(-1)).toBe(`POST /api/skills/${skillId}/run`)
+  })
+
+  it('reads a terminal skill\'s command from GET /api/skills/:id/command', async () => {
+    const skillId = (await sampleSource.skills()).find((s) => s.mode === 'terminal')!.id
+    expect(await source.terminalCommand(skillId)).toBe(await sampleSource.terminalCommand(skillId))
+    expect(calls.at(-1)).toBe(`GET /api/skills/${skillId}/command`)
   })
 
   it('rejects when the server answers with an error', async () => {
