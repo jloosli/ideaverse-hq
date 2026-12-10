@@ -56,6 +56,26 @@ describe('readSkills', () => {
     expect((await readSkills(vault, 'Skills')).map((s) => s.id)).toEqual(['a', 'b'])
   })
 
+  it('reads a schedule', async () => {
+    skill('daily', background + '    schedule:\n      time: "07:00"\n      days: [mon, tue, wed, thu, fri]\n')
+    expect((await readSkills(vault, 'Skills'))[0].schedule).toEqual({ time: '07:00', days: ['mon', 'tue', 'wed', 'thu', 'fri'] })
+  })
+
+  it('skips a skill with a bad schedule and says what is wrong', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    skill('late', background + '    schedule:\n      time: "25:00"\n      days: [mon]\n')
+    skill('someday', background + '    schedule:\n      time: "07:00"\n      days: [monday]\n')
+    skill('nodays', background + '    schedule:\n      time: "07:00"\n      days: []\n')
+    skill('terminal', background.replace('mode: background', 'mode: terminal') + '    schedule:\n      time: "07:00"\n      days: [mon]\n')
+    expect(await readSkills(vault, 'Skills')).toEqual([])
+    const said = warn.mock.calls.map((c) => String(c[0])).join('\n')
+    expect(said).toMatch(/late\/SKILL\.md: metadata\.hq\.schedule\.time must be a time like "07:00"/)
+    expect(said).toMatch(/someday\/SKILL\.md: metadata\.hq\.schedule\.days must list days from mon, tue, wed, thu, fri, sat, sun/)
+    expect(said).toMatch(/nodays\/SKILL\.md: metadata\.hq\.schedule\.days must list days/)
+    expect(said).toMatch(/terminal\/SKILL\.md: metadata\.hq\.schedule needs mode "background"/)
+    warn.mockRestore()
+  })
+
   it('reads a missing skills folder as no skills', async () => {
     expect(await readSkills(vault, 'Nope')).toEqual([])
   })

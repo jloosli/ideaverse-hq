@@ -16,20 +16,31 @@ export type NoteStatus = {
 
 export type SkillMode = 'background' | 'terminal'
 
+export const WEEKDAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] as const
+export type Weekday = (typeof WEEKDAYS)[number]
+
+/** When a skill runs by itself: local 24-hour time, on these days. */
+export type Schedule = { time: string; days: Weekday[] }
+
 export type Skill = {
   id: string
   label: string
   description: string
   mode: SkillMode
   pinned: boolean
+  schedule?: Schedule
 }
 
 export type RunStatus = 'running' | 'ok' | 'failed'
+
+/** What started a run. Runs logged before this was recorded have none. */
+export type RunTrigger = 'click' | 'schedule'
 
 export type Run = {
   id: string
   skillId: string
   status: RunStatus
+  trigger?: RunTrigger
   startedAt: string
   endedAt?: string
   outputLink?: string // obsidian:// link to the note the run wrote

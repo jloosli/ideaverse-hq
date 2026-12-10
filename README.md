@@ -123,9 +123,37 @@ metadata:
 | `description` | One line for the Skills tab and ⌘K. The skill's own `description` is trigger text for Claude, too long to show |
 | `mode` | `background` runs `claude -p` with no questions; `terminal` opens `claude` in the Terminal tab |
 | `allowedTools` | The tools a `background` run may use, passed to `--allowedTools`. Required for `background` skills. A run that needs a tool not on the list fails and names it |
+| `schedule` | Optional, `background` only. `time` (24-hour, in quotes, such as `"07:00"`) and `days` (any of `mon` to `sun`). See below |
 | `prompt` | Optional. Defaults to `Run the <id> skill: read <skillsFolder>/<id>/SKILL.md and follow it.` |
 
 The block sits under `metadata` because skill tooling, such as skill-creator's validator, rejects unknown top-level keys. A skill with a bad block is left out, and the server logs a warning naming the file and key.
+
+### Run a skill on a schedule
+
+macOS runs scheduled skills through launchd, whether HQ is open or not. A scheduled run goes in the same run log as a click, so it shows in Recent runs, marked with an alarm clock. If a skill's latest scheduled run failed, Today shows it until a later run of that skill succeeds.
+
+1. Add a schedule to the skill's `metadata.hq`:
+
+   ```yaml
+       schedule:
+         time: "07:00"
+         days: [mon, tue, wed, thu, fri]
+   ```
+
+2. Run `npm run schedule:install` from this folder, on **one Mac only**. The vault syncs through git, so two Macs running the same skill would duplicate its work and cause merge conflicts.
+
+The installer writes one job per scheduled skill to `~/Library/LaunchAgents/com.ideaverse-hq.skill.<id>.plist` and loads it. It updates changed jobs and removes jobs whose skill no longer has a schedule. Run it again after changing a schedule, moving this folder, or upgrading Node, since the job holds full paths to all three. `-- --dry-run` prints what it would change; `-- --uninstall` removes every job. [docs/launchd-example.plist](docs/launchd-example.plist) shows what a job looks like.
+
+A job runs `server/runSkillCommand.ts`, the same command as `npm run skill -- <id>`, which you can also run by hand. It skips, and exits 0, if a run of that skill is already going. Its output goes to `~/.ideaverse-hq/logs/<id>.log`. A time missed while the Mac slept runs once when it wakes.
+
+A skill has to work with no one at the keyboard before you schedule it:
+
+- `allowedTools` covers every tool it calls.
+- Each Bash call is one plain command that matches the allowlist, with no pipes or `&&` chains.
+- Its scripts run on `/usr/bin/python3` (3.9), the only Python on launchd's PATH.
+- It waits for any subagents it starts before it finishes.
+
+Try it with `npm run skill -- <id>` under launchd's environment: `env -i HOME="$HOME" USER="$USER" PATH=/usr/bin:/bin:/usr/sbin:/sbin CLAUDE_COMMAND="$(command -v claude)" "$(node -p process.execPath)" --import tsx server/runSkillCommand.ts <id>`.
 
 ## What the server reads from the vault
 

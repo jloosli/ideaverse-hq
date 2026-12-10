@@ -12,6 +12,8 @@ import { type TerminalSession, TerminalView } from '@/components/TerminalView'
 import { Button } from '@/components/ui/button'
 import { source } from '@/data/source'
 import type { Effort, Meeting, Run, Skill, Today } from '@/data/types'
+import { RunList } from '@/components/RunList'
+import { failedScheduledRuns } from '@/lib/runs'
 import { fmtDay, fmtTime } from '@/lib/time'
 
 type Loaded = [Today, Skill[], Effort[], Run[]]
@@ -70,12 +72,12 @@ export default function App() {
     loadAll().then(show, fail)
   }
 
-  // Poll while anything is running.
+  // Poll fast while anything is running, and slowly otherwise, so a scheduled run shows up without a reload.
+  const anyRunning = runs.some((r) => r.status === 'running')
   useEffect(() => {
-    if (!runs.some((r) => r.status === 'running')) return
-    const t = setInterval(refreshRuns, 1500)
+    const t = setInterval(() => refreshRuns().catch(() => {}), anyRunning ? 1500 : 60_000)
     return () => clearInterval(t)
-  }, [runs, refreshRuns])
+  }, [anyRunning, refreshRuns])
 
   // Skills and manual edits add daily-note links, so read efforts again each time the tab opens.
   // A refresh that returns after the tab was left is dropped, so an older read can't overwrite a newer one.
@@ -116,6 +118,8 @@ export default function App() {
     .filter((m): m is Meeting & { start: string } => m.start !== undefined && new Date(m.start) > new Date())
     .reduce<(Meeting & { start: string }) | undefined>((first, m) => (!first || m.start < first.start ? m : first), undefined)
   const stale = efforts.filter((e) => e.daysActive30 === 0).length
+  const failedSchedules = failedScheduledRuns(runs)
+  const label = (id: string) => skills.find((s) => s.id === id)?.label ?? id
 
   return (
     <div className="min-h-screen">
@@ -169,6 +173,16 @@ export default function App() {
 
       {view === 'today' && today && !loadError && (
         <main className="mx-auto grid max-w-6xl gap-4 px-6 pb-10">
+          {failedSchedules.length > 0 && (
+            <section role="alert" className="rounded-md border border-destructive/50 px-4 py-3">
+              <p className="mb-2 text-sm text-destructive">
+                {failedSchedules.length === 1
+                  ? `The scheduled run of ${label(failedSchedules[0].skillId)} failed. Run it again once it's fixed.`
+                  : 'Some scheduled runs failed. Run them again once they are fixed.'}
+              </p>
+              <RunList runs={failedSchedules} label={label} />
+            </section>
+          )}
           <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <StatCard label="Open commitments" icon={<ListTodo className="size-4" />} value={today.openCommitments} detail={`${today.addedToday} added today`} />
             <StatCard

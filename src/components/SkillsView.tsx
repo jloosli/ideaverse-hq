@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useState } from 'react'
-import { History, LoaderCircle, Pin, PinOff, Play, SquareTerminal } from 'lucide-react'
+import { AlarmClock, History, LoaderCircle, Pin, PinOff, Play, SquareTerminal } from 'lucide-react'
 import { RunList, RunStatusIcon } from '@/components/RunList'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import type { Run, Skill } from '@/data/types'
-import { fmtWhen } from '@/lib/time'
+import { fmtSchedule, fmtWhen } from '@/lib/time'
 
 type Props = {
   skills: Skill[]
@@ -46,7 +46,7 @@ export function SkillsView({ skills, runs, loadHistory, onRun, onPin }: Props) {
     return [...latest, ...older].sort((a, b) => b.startedAt.localeCompare(a.startedAt))
   }
 
-  if (skills.length === 0) return <p className="text-sm text-muted-foreground">No skills configured. Add them to config.local.json.</p>
+  if (skills.length === 0) return <p className="text-sm text-muted-foreground">No skills found. Add a metadata.hq block to a skill's SKILL.md.</p>
   return (
     <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
       {skills.map((s) => {
@@ -64,6 +64,12 @@ export function SkillsView({ skills, runs, loadHistory, onRun, onPin }: Props) {
               <CardDescription>{s.description}</CardDescription>
             </CardHeader>
             <CardContent className="flex flex-col gap-3">
+              {s.schedule && (
+                <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                  <AlarmClock aria-hidden className="size-4" />
+                  {fmtSchedule(s.schedule)}
+                </div>
+              )}
               <div className="flex items-center gap-2 text-sm text-muted-foreground">
                 {last ? (
                   <>

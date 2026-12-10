@@ -1,4 +1,5 @@
 // Stands in for `claude -p … --output-format stream-json` in tests. The prompt picks what it does.
+import { spawn } from 'node:child_process'
 import { mkdirSync, writeFileSync } from 'node:fs'
 
 const args = process.argv.slice(2)
@@ -46,6 +47,13 @@ if (prompt === '/write-note') {
 } else if (prompt === '/slow') {
   await new Promise((r) => setTimeout(r, 400))
   result('Slow run done.')
+} else if (prompt === '/stubborn-tool' || prompt === '/stubborn-tool-slow') {
+  // A tool that ignores SIGTERM and keeps claude's stdout open, as a Bash tool's process can.
+  const tool = spawn(process.execPath, ['-e', "process.on('SIGTERM', () => {}); setInterval(() => {}, 1000)"], { stdio: ['ignore', 'inherit', 'inherit'] })
+  writeFileSync('.tool-pid', String(tool.pid))
+  if (prompt === '/stubborn-tool-slow') await new Promise((r) => setTimeout(r, 10_000))
+  result('Done, with a tool still running.')
+  process.exit(0)
 } else if (prompt === '/args') {
   writeFileSync('.fake-claude-args.json', JSON.stringify(args))
   result('Recorded my arguments.')

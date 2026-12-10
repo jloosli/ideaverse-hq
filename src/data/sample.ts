@@ -30,7 +30,7 @@ const today: Today = {
 }
 
 let skills: Skill[] = [
-  { id: 'daily-note-processor', label: 'Process daily note', description: 'Meetings, chat and Slack into today\'s note', mode: 'background', pinned: true },
+  { id: 'daily-note-processor', label: 'Process daily note', description: 'Meetings, chat and Slack into today\'s note', mode: 'background', pinned: true, schedule: { time: '07:00', days: ['mon', 'tue', 'wed', 'thu', 'fri'] } },
   { id: 'personal-day-capture', label: 'Capture personal day', description: 'Personal calendar and email into the note', mode: 'background', pinned: true },
   { id: 'gmail-triage', label: 'Triage Gmail', description: 'Sort the personal inbox', mode: 'background', pinned: true },
   { id: 'research-brief', label: 'Research brief', description: 'One-pager on a topic', mode: 'background', pinned: true },
@@ -39,8 +39,8 @@ let skills: Skill[] = [
 ]
 
 let runs: Run[] = [
-  { id: 'r2', skillId: 'daily-note-processor', status: 'ok', startedAt: iso(7), endedAt: iso(7, 2), outputLink: 'obsidian://open' },
-  { id: 'r1', skillId: 'gmail-triage', status: 'failed', startedAt: iso(-17), endedAt: iso(-17, 1), tail: 'gws: token expired. Run gws auth login.' },
+  { id: 'r2', skillId: 'daily-note-processor', status: 'ok', trigger: 'schedule', startedAt: iso(7), endedAt: iso(7, 2), outputLink: 'obsidian://open' },
+  { id: 'r1', skillId: 'gmail-triage', status: 'failed', trigger: 'click', startedAt: iso(-17), endedAt: iso(-17, 1), tail: 'gws: token expired. Run gws auth login.' },
 ]
 
 const effort = (name: string, folder: string, rank: number, lastTouched: string | null, daysActive30: number): Effort =>
@@ -63,7 +63,7 @@ export const sampleSource: DataSource = {
   runs: (skillId) => wait(runs.filter((r) => skillId === undefined || r.skillId === skillId)),
   efforts: () => wait(efforts),
   async runSkill(skillId) {
-    const run: Run = { id: crypto.randomUUID(), skillId, status: 'running', startedAt: new Date().toISOString() }
+    const run: Run = { id: crypto.randomUUID(), skillId, status: 'running', trigger: 'click', startedAt: new Date().toISOString() }
     runs = [run, ...runs]
     setTimeout(() => {
       runs = runs.map((r) => (r.id === run.id ? { ...r, status: 'ok', endedAt: new Date().toISOString(), outputLink: 'obsidian://open' } : r))

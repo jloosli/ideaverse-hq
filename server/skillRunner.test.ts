@@ -1,9 +1,11 @@
+import { spawnSync } from 'node:child_process'
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Run } from '../src/data/types'
 import type { SkillConfig } from './config'
+import { processAlive } from './runLog'
 import { createSkillRunner } from './skillRunner'
 
 const fakeClaude = [process.execPath, new URL('./fixtures/fake-claude.mjs', import.meta.url).pathname]
@@ -19,6 +21,8 @@ const skills = [
   skill('slow', '/slow'),
   skill('args', '/args'),
   skill('emphasis', '/emphasis'),
+  skill('stubborn-tool', '/stubborn-tool'),
+  skill('stubborn-tool-slow', '/stubborn-tool-slow'),
 ]
 
 let dir: string
@@ -81,7 +85,7 @@ describe('skill runner', () => {
     await r.stop()
     const run = (await r.runs()).find((x) => x.id === started.id)!
     expect(run).toMatchObject({ status: 'failed' })
-    expect(run.tail).toMatch(/server stopped/)
+    expect(run.tail).toMatch(/HQ stopped/)
   })
 
   it('starts no new run once the server is shutting down', async () => {
@@ -186,11 +190,95 @@ describe('skill runner', () => {
     expect((await r.runs('write-note')).every((x) => x.skillId === 'write-note')).toBe(true)
   })
 
-  it('marks runs that were running when the server stopped as failed', async () => {
+  it('refuses to run a terminal skill in the background', async () => {
+    const terminal: SkillConfig = { id: 'chat', label: 'Chat', description: 'chat', mode: 'terminal', prompt: '/write-note' }
+    const r = await createSkillRunner({ skills: async () => [terminal], vaultPath, vaultName: 'V', command: fakeClaude, runLog })
+    await expect(r.runSkill('chat', 'schedule')).rejects.toThrow(/Chat runs in the terminal/)
+    expect(await r.runs()).toEqual([])
+  })
+
+  it('starts one run when the skill is clicked twice at once', async () => {
+    const r = await runner()
+    const [a, b] = await Promise.all([r.runSkill('slow'), r.runSkill('slow')])
+    expect(b.id).toBe(a.id)
+    await finished(r, a.id)
+  })
+
+  it('ends a run whose claude exited while a tool that ignores SIGTERM holds its output', async () => {
+    const r = await runner()
+    const run = await r.ended((await r.runSkill('stubborn-tool')).id)
+    expect(run.status).toBe('ok')
+    expect(processAlive(Number(readFileSync(path.join(vaultPath, '.tool-pid'), 'utf8')), new Date(0).toISOString())).toBe(false)
+  }, 10_000)
+
+  it('waits for a stubborn tool to be killed before stop() resolves', async () => {
+    const r = await runner()
+    await r.runSkill('stubborn-tool-slow')
+    const pidFile = path.join(vaultPath, '.tool-pid')
+    await vi.waitFor(() => readFileSync(pidFile, 'utf8'), { timeout: 3000 })
+    await r.stop()
+    expect(processAlive(Number(readFileSync(pidFile, 'utf8')), new Date(0).toISOString())).toBe(false)
+  }, 10_000)
+
+  it('keeps a failed scheduled run in the list after twenty later runs of other skills', async () => {
+    const line = (id: string, skillId: string, minute: number, trigger: string, status = 'ok') =>
+      JSON.stringify({ id, skillId, status, trigger, startedAt: `2026-03-15T10:${String(minute).padStart(2, '0')}:00.000Z` })
+    mkdirSync(path.dirname(runLog), { recursive: true })
+    const later = Array.from({ length: 25 }, (_, i) => line(`click-${i}`, 'write-note', i + 10, 'click'))
+    writeFileSync(runLog, [line('morning', 'crash', 1, 'schedule', 'failed'), ...later].join('\n') + '\n')
+    const runs = await (await runner()).runs()
+    expect(runs.map((x) => x.id)).toContain('morning')
+  })
+
+  it('lists a run that another process started on the same log', async () => {
+    const server = await runner()
+    const command = await runner()
+    const started = await command.runSkill('slow')
+    expect((await server.runs()).find((r) => r.id === started.id)).toMatchObject({ status: 'running' })
+    await finished(server, started.id)
+  })
+
+  it('returns the run another process started when the skill is started again', async () => {
+    const server = await runner()
+    const command = await runner()
+    const scheduled = await command.runSkill('slow', 'schedule')
+    const clicked = await server.runSkill('slow')
+    expect(clicked).toMatchObject({ id: scheduled.id, trigger: 'schedule' })
+    await finished(server, scheduled.id)
+  })
+
+  it('records whether a click or the schedule started a run', async () => {
+    const r = await runner()
+    expect(await r.runSkill('write-note')).toMatchObject({ trigger: 'click' })
+    const scheduled = await r.runSkill('emphasis', 'schedule')
+    expect(await finished(r, scheduled.id)).toMatchObject({ status: 'ok', trigger: 'schedule' })
+  })
+
+  it('leaves a run alone while the process running it is alive', async () => {
     const before = await runner()
-    const orphan = await before.runSkill('slow')
-    const after = await runner() // a new server over the same log while the old run is still going
-    expect((await after.runs()).find((r) => r.id === orphan.id)).toMatchObject({ status: 'failed', tail: 'server restarted' })
-    await finished(before, orphan.id) // let the old process end before the temp dir goes
+    const live = await before.runSkill('slow')
+    const after = await runner() // a restarted server over the same log while the run is still going
+    expect((await after.runs()).find((r) => r.id === live.id)).toMatchObject({ status: 'running' })
+    expect((await finished(after, live.id)).status).toBe('ok')
+  })
+
+  it('marks a run failed when its process id now belongs to a process that started later', async () => {
+    mkdirSync(path.dirname(runLog), { recursive: true })
+    // This test's own process is alive, but it started long after this run.
+    writeFileSync(runLog, JSON.stringify({ id: 'reused', skillId: 'slow', status: 'running', startedAt: '2026-03-15T10:00:00.000Z', pid: process.pid }) + '\n')
+    expect((await (await runner()).runs())[0]).toMatchObject({ id: 'reused', status: 'failed' })
+  })
+
+  it('marks a run failed when the process running it is gone', async () => {
+    const gone = spawnSync(process.execPath, ['-e', '']).pid
+    const line = (pid?: number) =>
+      JSON.stringify({ id: `run-${pid ?? 'old'}`, skillId: 'slow', status: 'running', startedAt: '2026-03-15T10:00:00.000Z', ...(pid ? { pid } : {}) })
+    mkdirSync(path.dirname(runLog), { recursive: true })
+    writeFileSync(runLog, [line(gone), line()].join('\n') + '\n')
+    const runs = await (await runner()).runs()
+    // A line from before runs recorded their process counts as gone too.
+    for (const id of [`run-${gone}`, 'run-old']) {
+      expect(runs.find((r) => r.id === id)).toMatchObject({ status: 'failed', tail: 'The process running it stopped before it finished.' })
+    }
   })
 })

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ArrowUpRight, CircleCheck, CircleX, LoaderCircle } from 'lucide-react'
+import { AlarmClock, ArrowUpRight, CircleCheck, CircleX, LoaderCircle } from 'lucide-react'
 import type { Run } from '@/data/types'
 import { fmtTime, fmtWhen } from '@/lib/time'
 
@@ -27,6 +27,12 @@ export function RunList({ runs, label }: { runs: Run[]; label?: (skillId: string
           <div className="flex items-center gap-3 text-sm">
             <RunStatusIcon status={r.status} />
             {label && <span className="flex-1">{label(r.skillId)}</span>}
+            {r.trigger === 'schedule' && (
+              <span title="Started by its schedule" className="text-muted-foreground">
+                <AlarmClock aria-hidden className="size-3.5" />
+                <span className="sr-only">scheduled</span>
+              </span>
+            )}
             <span className={`text-muted-foreground ${label ? '' : 'flex-1'}`}>
               {fmtWhen(r.startedAt)}
               {r.endedAt && fmtWhen(r.startedAt) !== 'yesterday' ? `–${fmtTime(r.endedAt)}` : ''}

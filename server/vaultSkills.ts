@@ -1,6 +1,6 @@
 import { readdir, readFile } from 'node:fs/promises'
 import path from 'node:path'
-import type { SkillMode } from '../src/data/types'
+import { type Schedule, type SkillMode, WEEKDAYS, type Weekday } from '../src/data/types'
 import type { SkillConfig } from './config'
 import { isMissing } from './fs'
 import { parseNote } from './markdown'
@@ -37,7 +37,23 @@ export function skillFromFrontmatter(data: Record<string, unknown>, id: string, 
     skill.allowedTools = hq.allowedTools.map((t) => t.trim())
   }
   if (skill.mode === 'background' && !skill.allowedTools?.length) throw new SkillError('metadata.hq.allowedTools is required when mode is "background"')
+  if (hq.schedule !== undefined) {
+    if (skill.mode !== 'background') throw new SkillError('metadata.hq.schedule needs mode "background"')
+    skill.schedule = schedule(hq.schedule)
+  }
   return skill
+}
+
+const isDay = (v: unknown): v is Weekday => (WEEKDAYS as readonly unknown[]).includes(v)
+
+function schedule(v: unknown): Schedule {
+  if (!isObj(v)) throw new SkillError('metadata.hq.schedule must be a map with time and days')
+  // Unquoted, YAML reads 07:00 as the number 420, so only a string is a time.
+  const time = v.time
+  if (typeof time !== 'string' || !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) throw new SkillError('metadata.hq.schedule.time must be a time like "07:00", in quotes')
+  const days = v.days
+  if (!Array.isArray(days) || days.length === 0 || !days.every(isDay)) throw new SkillError(`metadata.hq.schedule.days must list days from ${WEEKDAYS.join(', ')}`)
+  return { time, days: WEEKDAYS.filter((d) => days.includes(d)) }
 }
 
 /**
