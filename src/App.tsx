@@ -59,7 +59,10 @@ export default function App() {
     }
   }
 
-  const nextMeeting = today?.meetings.find((m): m is Meeting & { start: string } => m.start !== undefined && new Date(m.start) > new Date())
+  // The note lists meetings in any order, so pick the earliest one still ahead.
+  const nextMeeting = today?.meetings
+    .filter((m): m is Meeting & { start: string } => m.start !== undefined && new Date(m.start) > new Date())
+    .reduce<(Meeting & { start: string }) | undefined>((first, m) => (!first || m.start < first.start ? m : first), undefined)
   const stale = efforts.filter((e) => e.daysActive30 === 0).length
 
   return (

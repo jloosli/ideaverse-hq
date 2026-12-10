@@ -106,15 +106,17 @@ export function vaultSource(config: VaultConfig, now: Clock = () => new Date()):
   return {
     async today(): Promise<Today> {
       const day = localDay(now())
-      const notes = await readDailyNotes(config.vaultPath, config.dailyNotes, (d) => d >= config.commitmentsSince && d <= day)
+      // Every note on or after the cutoff counts toward open commitments, future-dated ones too. Today's note is read even when the cutoff is later.
+      const notes = await readDailyNotes(config.vaultPath, config.dailyNotes, (d) => d >= config.commitmentsSince || d === day)
       const openIn = (n: DailyNote) => tasks(section(n.note.tree, config.headings.commitments)).filter((t) => t.state === 'open')
       const open = notes.map((n) => ({ day: n.day, tasks: openIn(n) }))
+      const counted = open.filter((o) => o.day >= config.commitmentsSince)
       const todayNote = notes.find((n) => n.day === day)
       const bigThings = (open.find((o) => o.day === day)?.tasks ?? []).map(toCommitment)
       return {
         date: startOfDay(day),
         noteExists: todayNote !== undefined,
-        openCommitments: open.reduce((sum, o) => sum + o.tasks.length, 0),
+        openCommitments: counted.reduce((sum, o) => sum + o.tasks.length, 0),
         addedToday: bigThings.length,
         bigThings,
         meetings: todayNote ? meetings(section(todayNote.note.tree, config.headings.meetings), day) : [],

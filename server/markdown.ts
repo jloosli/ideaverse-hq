@@ -7,8 +7,11 @@ import { gfm } from 'micromark-extension-gfm'
 
 export type Note = { data: Record<string, unknown>; tree: Root }
 
+// gray-matter evals `---js` frontmatter by default. Vault notes are untrusted, so read it as empty instead.
+const noScript = () => ({})
+
 export function parseNote(text: string): Note {
-  const { data, content } = matter(text)
+  const { data, content } = matter(text, { engines: { javascript: noScript, js: noScript } })
   return { data, tree: fromMarkdown(content, { extensions: [gfm()], mdastExtensions: [gfmFromMarkdown()] }) }
 }
 

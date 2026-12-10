@@ -18,10 +18,15 @@ export function dailyNotePath(cfg: DailyNotesConfig, day: Day): string {
   return path.posix.join(cfg.folder, cfg.filename.replace(TOKEN, (t) => parts[t]))
 }
 
+const GROUP: Record<string, string> = { YYYY: 'y', MM: 'm', DD: 'd' }
+
 function dayMatcher(filename: string): (rel: string) => Day | null {
   const source = filename.split(TOKEN).map(escape)
   const tokens = filename.match(TOKEN) ?? []
-  const re = new RegExp('^' + source.map((s, i) => s + (tokens[i] ? TOKEN_PATTERN[tokens[i]] : '')).join('') + '$')
+  // A token can repeat (YYYY/YYYY-MM-DD.md); capture it the first time and backreference it after.
+  const seen = new Set<string>()
+  const capture = (t: string) => (seen.has(t) ? `\\k<${GROUP[t]}>` : (seen.add(t), TOKEN_PATTERN[t]))
+  const re = new RegExp('^' + source.map((s, i) => s + (tokens[i] ? capture(tokens[i]) : '')).join('') + '$')
   return (rel) => {
     const g = re.exec(rel)?.groups
     return g ? `${g.y}-${g.m}-${g.d}` : null

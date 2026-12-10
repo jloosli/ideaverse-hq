@@ -78,6 +78,26 @@ describe('GET /api/today from the vault', () => {
     expect(today.openCommitments).toBe(5)
   })
 
+  it('never runs JavaScript frontmatter', async () => {
+    await get('/api/today')
+    await get('/api/efforts')
+    expect((globalThis as { __vaultPwned?: boolean }).__vaultPwned).toBeUndefined()
+  })
+
+  it('reads daily notes whose filename pattern repeats a token', async () => {
+    const today = (await get('/api/today', SUNDAY_NIGHT, { ...config, dailyNotes: { folder: 'ByYear', filename: 'YYYY/YYYY-MM-DD.md' } })) as Today
+    expect(today.bigThings).toEqual([{ text: 'Filed by year', source: '' }])
+    expect(today.dailyNoteLink).toBe('obsidian://open?vault=Test%20Vault&file=ByYear%2F2026%2F2026-03-15.md')
+  })
+
+  it('still reads today\'s note when the cutoff is later than today', async () => {
+    const today = (await get('/api/today', SUNDAY_NIGHT, { ...config, commitmentsSince: '2026-04-01' })) as Today
+    expect(today.noteExists).toBe(true)
+    expect(today.bigThings.map((b) => b.text)).toEqual(['Send the plan', 'Book flights', 'Nested sub-step'])
+    expect(today.meetings).toHaveLength(3)
+    expect(today.openCommitments).toBe(0)
+  })
+
   it('treats a missing state file as not processed', async () => {
     const today = (await get('/api/today', SUNDAY_NIGHT, { ...config, noteStatusFile: 'no/such/file.json' })) as Today
     expect(today.note).toEqual({ coveredThrough: null, pendingTranscripts: 0 })
