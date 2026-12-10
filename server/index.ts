@@ -3,7 +3,7 @@ import { sampleSource } from '../src/data/sample'
 import { CONFIG_FILE, ConfigError, loadConfig } from './config'
 import { startServer } from './listen'
 import { configuredSource } from './configuredSource'
-import { DEFAULT_API_PORT } from './port'
+import { apiPort } from './port'
 
 if (existsSync('.env')) process.loadEnvFile('.env')
 
@@ -16,7 +16,7 @@ try {
   process.exit(1)
 }
 
-const port = Number(process.env.API_PORT ?? DEFAULT_API_PORT)
+const port = apiPort()
 
 // Skills come from config. The other endpoints return sample values until the server reads the vault.
 const server = await startServer({ source: configuredSource(sampleSource, config.skills), port })

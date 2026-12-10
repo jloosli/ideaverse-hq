@@ -27,6 +27,7 @@ describe('loadConfig', () => {
 
   it('rejects a commitmentsSince that is not an ISO date', () => {
     expect(() => load({ ...example, commitmentsSince: 'last week' })).toThrow(/commitmentsSince/)
+    expect(() => load({ ...example, commitmentsSince: '2026-02-30' })).toThrow(/commitmentsSince/)
   })
 
   it('rejects an unknown skill mode', () => {

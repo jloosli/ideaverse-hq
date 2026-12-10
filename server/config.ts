@@ -70,7 +70,11 @@ const strs = (v: unknown, key: string) => arr(v, key).map((s, i) => str(s, `${ke
 
 function isoDate(v: unknown, key: string): string {
   const s = str(v, key)
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(s) || Number.isNaN(Date.parse(s))) fail(key, 'must be a date like 2026-01-31')
+  // Date.parse rolls 2026-02-30 over to March 2, so round-trip the string to reject impossible dates.
+  const parsed = new Date(`${s}T00:00:00Z`)
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s) || Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== s) {
+    fail(key, 'must be a date like 2026-01-31')
+  }
   return s
 }
 
