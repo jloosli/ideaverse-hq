@@ -15,7 +15,7 @@ const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 export function dailyNotePath(cfg: DailyNotesConfig, day: Day): string {
   const [YYYY, MM, DD] = day.split('-')
   const parts: Record<string, string> = { YYYY, MM, DD }
-  return path.posix.join(cfg.folder, cfg.filename.replace(TOKEN, (t) => parts[t]))
+  return path.posix.join(cfg.folder, cfg.filename[0].replace(TOKEN, (t) => parts[t]))
 }
 
 const READ_BATCH = 64
@@ -44,7 +44,8 @@ export async function readDailyNotes(vaultPath: string, cfg: DailyNotesConfig, k
     if (isMissing(err)) return []
     throw err
   }
-  const dayOf = dayMatcher(cfg.filename)
+  const matchers = cfg.filename.map(dayMatcher)
+  const dayOf = (rel: string) => matchers.reduce<Day | null>((day, match) => day ?? match(rel), null)
   const found = entries
     .map((e) => e.split(path.sep).join('/'))
     .map((rel) => ({ rel, day: dayOf(rel) }))

@@ -7,7 +7,8 @@ export type SkillConfig = Skill & { prompt: string; allowedTools?: string[] }
 /** The part of a skill the browser sees. Prompts and tool lists stay on the server. */
 export const toPublicSkill = ({ id, label, description, mode, pinned }: SkillConfig): Skill => ({ id, label, description, mode, pinned })
 
-export type DailyNotesConfig = { folder: string; filename: string }
+/** `filename` lists the patterns a daily note's path under `folder` can match; the first one names today's note. */
+export type DailyNotesConfig = { folder: string; filename: string[] }
 
 export type Config = {
   vaultPath: string
@@ -70,6 +71,14 @@ const bool = (v: unknown, key: string) => check(v, key, isBool, 'must be true or
 const arr = (v: unknown, key: string) => check(v, key, Array.isArray, 'must be a list')
 const strs = (v: unknown, key: string) => arr(v, key).map((s, i) => str(s, `${key}[${i}]`))
 
+// One pattern, or a non-empty list of them.
+function patterns(v: unknown, key: string): string[] {
+  if (typeof v === 'string') return [str(v, key)]
+  if (!Array.isArray(v)) fail(key, v === undefined ? 'is missing' : 'must be a pattern or a list of patterns')
+  if (v.length === 0) fail(key, 'must list at least one pattern')
+  return strs(v, key)
+}
+
 function isoDate(v: unknown, key: string): string {
   const s = str(v, key)
   // Date.parse rolls 2026-02-30 over to March 2, so round-trip the string to reject impossible dates.
@@ -108,7 +117,7 @@ function parse(raw: unknown): Omit<Config, 'vaultPath'> {
   })
   return {
     vaultName: str(o.vaultName, 'vaultName'),
-    dailyNotes: { folder: str(daily.folder, 'dailyNotes.folder'), filename: str(daily.filename, 'dailyNotes.filename') },
+    dailyNotes: { folder: str(daily.folder, 'dailyNotes.folder'), filename: patterns(daily.filename, 'dailyNotes.filename') },
     headings: { commitments: str(headings.commitments, 'headings.commitments'), meetings: str(headings.meetings, 'headings.meetings') },
     effortFolders: strs(o.effortFolders, 'effortFolders'),
     commitmentsSince: isoDate(o.commitmentsSince, 'commitmentsSince'),
