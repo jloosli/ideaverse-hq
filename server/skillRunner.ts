@@ -67,6 +67,7 @@ export async function createSkillRunner(opts: SkillRunnerOptions) {
     runs: async (): Promise<Run[]> => log.list().slice(0, LIST_LIMIT).map(publicRun),
 
     async runSkill(skillId: string): Promise<Run> {
+      if (stopping) throw new Error('The server is shutting down')
       const existing = running.get(skillId)
       if (existing) return existing
       const skill = opts.skills.find((s) => s.id === skillId)
@@ -79,6 +80,12 @@ export async function createSkillRunner(opts: SkillRunnerOptions) {
       } catch (err) {
         running.delete(skillId)
         throw err
+      }
+      // stop() may have begun while the line was being written. Don't start a claude it won't wait for.
+      if (stopping) {
+        running.delete(skillId)
+        await log.save({ ...run, status: 'failed', endedAt: new Date().toISOString(), tail: 'Stopped: server stopped' })
+        throw new Error('The server is shutting down')
       }
 
       const [program, ...lead] = opts.command

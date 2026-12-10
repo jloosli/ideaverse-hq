@@ -84,6 +84,15 @@ describe('skill runner', () => {
     expect(run.tail).toMatch(/server stopped/)
   })
 
+  it('starts no new run once the server is shutting down', async () => {
+    const r = await runner()
+    const starting = r.runSkill('slow') // still writing its first log line when stop() begins
+    await r.stop()
+    await expect(starting).rejects.toThrow(/shutting down/)
+    await expect(r.runSkill('write-note')).rejects.toThrow(/shutting down/)
+    expect((await r.runs()).every((x) => x.status !== 'running')).toBe(true)
+  })
+
   it('shows a run as ended even when its last line could not be logged', async () => {
     const r = await runner()
     const started = await r.runSkill('slow')
