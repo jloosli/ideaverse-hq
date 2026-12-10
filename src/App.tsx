@@ -78,8 +78,14 @@ export default function App() {
   }, [runs, refreshRuns])
 
   // Skills and manual edits add daily-note links, so read efforts again each time the tab opens.
+  // A refresh that returns after the tab was left is dropped, so an older read can't overwrite a newer one.
   useEffect(() => {
-    if (view === 'efforts') source.efforts().then(setEfforts, () => {})
+    if (view !== 'efforts') return
+    let current = true
+    source.efforts().then((e) => current && setEfforts(e), () => {})
+    return () => {
+      current = false
+    }
   }, [view])
 
   const loadHistory = useCallback((skillId: string) => source.runs(skillId), [])
