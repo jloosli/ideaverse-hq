@@ -42,7 +42,7 @@ The session exists only to run `npm run dev`, so it closes when that stops. To r
 
 ### Ports
 
-HQ uses 7410 for the page and 7411 for the server, away from the ports other dev tools default to (Vite's 5173, wrangler's 8787, 3000, 8080), so it can stay running while you work on other projects. Set `WEB_PORT` and `API_PORT` in `.env` or the environment to change them. If a port is taken, `npm run dev` stops with an error rather than moving to another port.
+HQ uses 7410 for the page and 7411 for the server, away from the ports other dev tools default to (Vite's 5173, wrangler's 8787, 3000, 8080), so it can stay running while you work on other projects. Set `WEB_PORT` and `API_PORT` in `.env` or the environment to change them. If a port is taken, the process that needs it stops with an error rather than moving to another port. The other one keeps running, so press Ctrl-C before starting again.
 
 A second copy, for example in a git worktree, needs its own ports: `WEB_PORT=7420 API_PORT=7421 npm run dev`.
 
