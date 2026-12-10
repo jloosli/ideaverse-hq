@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { Play, SquareTerminal } from 'lucide-react'
 import {
+  Command,
   CommandDialog,
   CommandEmpty,
   CommandGroup,
@@ -33,26 +34,29 @@ export function CommandMenu({ open, setOpen, skills, onRun }: Props) {
 
   return (
     <CommandDialog open={open} onOpenChange={setOpen} title="Skills" description="Run a skill">
-      <CommandInput placeholder="Run a skill…" />
-      <CommandList>
-        <CommandEmpty>No skill matches.</CommandEmpty>
-        <CommandGroup heading="Runs in the background">
-          {group('background').map((s) => (
-            <CommandItem key={s.id} value={`${s.label} ${s.id}`} onSelect={() => { setOpen(false); onRun(s) }}>
-              <Play /> {s.label}
-              <span className="ml-auto text-xs text-muted-foreground">{s.description}</span>
-            </CommandItem>
-          ))}
-        </CommandGroup>
-        <CommandGroup heading="Opens in the terminal">
-          {group('terminal').map((s) => (
-            <CommandItem key={s.id} value={`${s.label} ${s.id}`} onSelect={() => { setOpen(false); onRun(s) }}>
-              <SquareTerminal /> {s.label}
-              <span className="ml-auto text-xs text-muted-foreground">{s.description}</span>
-            </CommandItem>
-          ))}
-        </CommandGroup>
-      </CommandList>
+      {/* cmdk's parts read their state from a <Command> root; CommandDialog doesn't render one. */}
+      <Command>
+        <CommandInput placeholder="Run a skill…" />
+        <CommandList>
+          <CommandEmpty>No skill matches.</CommandEmpty>
+          <CommandGroup heading="Runs in the background">
+            {group('background').map((s) => (
+              <CommandItem key={s.id} value={`${s.label} ${s.id}`} onSelect={() => { setOpen(false); onRun(s) }}>
+                <Play /> {s.label}
+                <span className="ml-auto text-xs text-muted-foreground">{s.description}</span>
+              </CommandItem>
+            ))}
+          </CommandGroup>
+          <CommandGroup heading="Opens in the terminal">
+            {group('terminal').map((s) => (
+              <CommandItem key={s.id} value={`${s.label} ${s.id}`} onSelect={() => { setOpen(false); onRun(s) }}>
+                <SquareTerminal /> {s.label}
+                <span className="ml-auto text-xs text-muted-foreground">{s.description}</span>
+              </CommandItem>
+            ))}
+          </CommandGroup>
+        </CommandList>
+      </Command>
     </CommandDialog>
   )
 }
