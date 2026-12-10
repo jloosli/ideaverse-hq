@@ -13,17 +13,18 @@ describe('server source', () => {
   const source = createServerSource(fetchViaApp)
 
   it('reads each screen value from its /api endpoint', async () => {
-    expect((await source.today()).openCommitments).toBe(23)
-    expect((await source.skills()).length).toBe(6)
-    expect((await source.runs()).length).toBeGreaterThanOrEqual(2)
-    expect((await source.efforts())[0].name).toBe('Platform rebuild')
+    expect(await source.today()).toEqual(await sampleSource.today())
+    expect(await source.skills()).toEqual(await sampleSource.skills())
+    expect(await source.runs()).toEqual(await sampleSource.runs())
+    expect(await source.efforts()).toEqual(await sampleSource.efforts())
     expect(calls).toEqual(['GET /api/today', 'GET /api/skills', 'GET /api/runs', 'GET /api/efforts'])
   })
 
   it('runs a skill with POST /api/skills/:id/run', async () => {
-    const run = await source.runSkill('research-brief')
-    expect(run).toMatchObject({ skillId: 'research-brief', status: 'running' })
-    expect(calls.at(-1)).toBe('POST /api/skills/research-brief/run')
+    const skillId = (await sampleSource.skills()).at(-1)!.id
+    const run = await source.runSkill(skillId)
+    expect(run).toMatchObject({ skillId, status: 'running' })
+    expect(calls.at(-1)).toBe(`POST /api/skills/${skillId}/run`)
   })
 
   it('rejects when the server answers with an error', async () => {

@@ -11,13 +11,15 @@ npm install
 npm run dev
 ```
 
-`npm run dev` starts the server and Vite together. Vite proxies `/api` to the server (port 8787, or `API_PORT`).
+`npm run dev` starts the server and Vite together. Vite proxies `/api` to the server (port 8787, or `API_PORT`). If the server stops on a config error, Vite keeps running.
 
-To run the screens without the server, on the sample data in the browser:
+To run the screens on made-up sample data, with no `.env` or `config.local.json`:
 
 ```sh
-VITE_SAMPLE=1 npm run dev:web
+VITE_SAMPLE=1 npm run dev
 ```
+
+The browser then reads the sample data directly. The server still starts, and stops with a config error if there is no config. That's harmless here.
 
 Press ⌘K to search skills.
 
@@ -36,7 +38,15 @@ Nothing about a particular vault goes in this repo. Both config files are ignore
 - `.env` holds `VAULT_PATH`, the vault's absolute path. See `.env.example`.
 - `config.local.json` describes the vault's layout and the skill list. Copy `config.example.json` and fill it in.
 
-The server checks both at startup. If a key is missing or has the wrong type, it exits with a message naming that key.
+The server checks both at startup and exits with a message if one is wrong. It stops when:
+
+- `VAULT_PATH` is not set.
+- `config.local.json` is missing, can't be read, or isn't valid JSON.
+- A key is missing or has the wrong type. The message names the key, e.g. `skills[0].mode`.
+- `commitmentsSince` is not a date like `2026-01-31`.
+- A skill's `mode` is not `background` or `terminal`.
+- A `background` skill has no `allowedTools`.
+- Two skills share an `id`.
 
 | Key | What it is |
 | --- | --- |

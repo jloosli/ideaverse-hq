@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { sampleSource } from '../src/data/sample'
 import { createApp } from './app'
 import type { SkillConfig } from './config'
-import { configuredSource } from './source'
+import { configuredSource } from './configuredSource'
 
 const skills: SkillConfig[] = [
   { id: 'alpha', label: 'Alpha', description: 'First', mode: 'background', pinned: true, prompt: '/alpha', allowedTools: ['Read'] },
@@ -22,6 +22,14 @@ describe('server with a config', () => {
 
   it('keeps sample values behind the other endpoints', async () => {
     const today = await (await app.request('/api/today')).json()
-    expect(today.openCommitments).toBe(23)
+    expect(today).toEqual(await sampleSource.today())
+  })
+
+  it('POST /api/skills/:id/run returns 404 for a sample skill that is not in config', async () => {
+    const sampleId = (await sampleSource.skills())[0].id
+    const res = await app.request(`/api/skills/${sampleId}/run`, { method: 'POST' })
+    expect(res.status).toBe(404)
+    const ok = await app.request('/api/skills/alpha/run', { method: 'POST' })
+    expect(ok.status).toBe(200)
   })
 })

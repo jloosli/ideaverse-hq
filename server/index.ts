@@ -2,7 +2,8 @@ import { existsSync, readFileSync } from 'node:fs'
 import { sampleSource } from '../src/data/sample'
 import { CONFIG_FILE, ConfigError, loadConfig } from './config'
 import { startServer } from './listen'
-import { configuredSource } from './source'
+import { configuredSource } from './configuredSource'
+import { DEFAULT_API_PORT } from './port'
 
 if (existsSync('.env')) process.loadEnvFile('.env')
 
@@ -15,7 +16,7 @@ try {
   process.exit(1)
 }
 
-const port = Number(process.env.API_PORT ?? 8787)
+const port = Number(process.env.API_PORT ?? DEFAULT_API_PORT)
 
 // Skills come from config. The other endpoints return sample values until the server reads the vault.
 const server = await startServer({ source: configuredSource(sampleSource, config.skills), port })
