@@ -21,7 +21,7 @@ export function BigThings({ items, noteLink }: { items: Commitment[]; noteLink: 
                 <Circle className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
                 <div>
                   <div className="text-sm">{c.text}</div>
-                  <div className="text-xs text-muted-foreground">{c.source}</div>
+                  <div className="text-xs text-muted-foreground">{[c.source, c.due && `due ${c.due}`].filter(Boolean).join(' · ')}</div>
                 </div>
               </li>
             ))}

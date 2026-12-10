@@ -44,6 +44,14 @@ describe('loadConfig', () => {
     expect(load(withSkill(skill)).skills[0].id).toBe('t')
   })
 
+  it('takes dailyNotes.filename as one pattern or a list of them', () => {
+    const withFilename = (filename: unknown) => load({ ...example, dailyNotes: { ...example.dailyNotes, filename } })
+    expect(withFilename('YYYY-MM-DD.md').dailyNotes.filename).toEqual(['YYYY-MM-DD.md'])
+    expect(withFilename(['YYYY-MM-DD.md', 'YYYY/MM/YYYY-MM-DD.md']).dailyNotes.filename).toEqual(['YYYY-MM-DD.md', 'YYYY/MM/YYYY-MM-DD.md'])
+    expect(() => withFilename([])).toThrow(/dailyNotes\.filename/)
+    expect(() => withFilename(['YYYY-MM-DD.md', ''])).toThrow(/dailyNotes\.filename\[1\]/)
+  })
+
   it('names a missing VAULT_PATH', () => {
     expect(() => load(example, {})).toThrow(/VAULT_PATH/)
   })

@@ -14,7 +14,7 @@ const today: Today = {
   openCommitments: 23,
   addedToday: 4,
   bigThings: [
-    { text: 'Send the Q1 plan draft to the team', source: 'Planning sync' },
+    { text: 'Send the Q1 plan draft to the team', source: 'Planning sync', due: '6/24' },
     { text: 'Review the vendor contract renewal', source: 'Email' },
     { text: 'Pick a date for the offsite', source: 'Team chat' },
     { text: 'Reply to the hiring panel feedback', source: '1:1' },

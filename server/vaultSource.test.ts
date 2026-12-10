@@ -10,8 +10,8 @@ process.env.TZ = 'America/Denver'
 const config: VaultConfig = {
   vaultPath: fileURLToPath(new URL('./fixtures/vault', import.meta.url)),
   vaultName: 'Test Vault',
-  dailyNotes: { folder: 'Daily', filename: 'YYYY-MM-DD.md' },
-  headings: { commitments: '## Big Things Today', meetings: '## Meetings' },
+  dailyNotes: { folder: 'Calendar', filename: ['YYYY-MM-DD.md', 'YYYY/MM/YYYY-MM-DD.md'] },
+  headings: { commitments: '## Big Things Today', meetings: '## Log' },
   effortFolders: ['Efforts/Active'],
   commitmentsSince: '2026-03-01',
   noteStatusFile: '.claude/state/daily-note.json',
@@ -29,10 +29,10 @@ const get = async (path: string, now = SUNDAY_NIGHT, cfg = config) => {
 }
 
 describe('GET /api/today from the vault', () => {
-  it('lists the open items under the commitments heading in today\'s note, with their sources', async () => {
+  it('lists the open items under the commitments heading in today\'s note, with their sources and due dates', async () => {
     const today = (await get('/api/today')) as Today
     expect(today.bigThings).toEqual([
-      { text: 'Send the plan', source: 'Email' },
+      { text: 'Send the plan', source: 'Weekly Standup', due: '3/18' },
       { text: 'Book flights', source: '' },
       { text: 'Nested sub-step', source: 'Trip planning' },
     ])
@@ -50,13 +50,15 @@ describe('GET /api/today from the vault', () => {
     expect(today.date).toBe('2026-03-15T06:00:00.000Z')
   })
 
-  it('lists today\'s meetings, with a start only when the entry gives a time', async () => {
+  it('lists today\'s meetings, titled by the bold part of the entry, with a start only when the entry gives a time', async () => {
     const today = (await get('/api/today')) as Today
     expect(today.meetings).toEqual([
-      { title: 'Standup', start: '2026-03-15T15:00:00.000Z' },
+      { title: 'Weekly Standup', start: '2026-03-15T15:00:00.000Z' },
+      { title: 'Pricing workshop', start: '2026-03-15T16:00:00.000Z' },
       { title: 'Design review', start: '2026-03-15T20:30:00.000Z' },
-      { title: 'Lunch chat' },
+      { title: 'All day — Offsite' },
       { title: 'Planning', start: '2026-03-15T20:00:00.000Z' },
+      { title: 'Lunch chat' },
     ])
   })
 
@@ -67,7 +69,7 @@ describe('GET /api/today from the vault', () => {
 
   it('links to today\'s note in Obsidian', async () => {
     const today = (await get('/api/today')) as Today
-    expect(today.dailyNoteLink).toBe('obsidian://open?vault=Test%20Vault&file=Daily%2F2026-03-15.md')
+    expect(today.dailyNoteLink).toBe('obsidian://open?vault=Test%20Vault&file=Calendar%2F2026-03-15.md')
   })
 
   it('says when today\'s note does not exist yet, and still counts earlier commitments', async () => {
@@ -86,7 +88,7 @@ describe('GET /api/today from the vault', () => {
   })
 
   it('reads daily notes whose filename pattern repeats a token', async () => {
-    const today = (await get('/api/today', SUNDAY_NIGHT, { ...config, dailyNotes: { folder: 'ByYear', filename: 'YYYY/YYYY-MM-DD.md' } })) as Today
+    const today = (await get('/api/today', SUNDAY_NIGHT, { ...config, dailyNotes: { folder: 'ByYear', filename: ['YYYY/YYYY-MM-DD.md'] } })) as Today
     expect(today.bigThings).toEqual([{ text: 'Filed by year', source: '' }])
     expect(today.dailyNoteLink).toBe('obsidian://open?vault=Test%20Vault&file=ByYear%2F2026%2F2026-03-15.md')
   })
@@ -95,7 +97,7 @@ describe('GET /api/today from the vault', () => {
     const today = (await get('/api/today', SUNDAY_NIGHT, { ...config, commitmentsSince: '2026-04-01' })) as Today
     expect(today.noteExists).toBe(true)
     expect(today.bigThings.map((b) => b.text)).toEqual(['Send the plan', 'Book flights', 'Nested sub-step'])
-    expect(today.meetings).toHaveLength(4)
+    expect(today.meetings).toHaveLength(6)
     expect(today.openCommitments).toBe(0)
   })
 

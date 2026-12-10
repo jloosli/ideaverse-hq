@@ -1,12 +1,15 @@
 {
   "vaultName": "My Vault",
   "dailyNotes": {
-    "folder": "Daily",
-    "filename": "YYYY-MM-DD.md"
+    "folder": "Calendar",
+    "filename": [
+      "YYYY-MM-DD.md",
+      "YYYY/MM/YYYY-MM-DD.md"
+    ]
   },
   "headings": {
     "commitments": "## Big Things Today",
-    "meetings": "## Meetings"
+    "meetings": "## Log"
   },
   "effortFolders": [
     "Efforts/Active"

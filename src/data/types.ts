@@ -1,6 +1,7 @@
 export type Commitment = {
   text: string
   source: string
+  due?: string // as written in the note, e.g. "6/24" or "this week"
 }
 
 export type Meeting = {

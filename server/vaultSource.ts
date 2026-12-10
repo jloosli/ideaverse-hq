@@ -1,6 +1,6 @@
 import { readdir, readFile } from 'node:fs/promises'
 import path from 'node:path'
-import type { RootContent } from 'mdast'
+import type { ListItem, RootContent } from 'mdast'
 import { toString } from 'mdast-util-to-string'
 import type { Commitment, DataSource, Effort, Meeting, NoteStatus, Today } from '../src/data/types'
 import type { Config } from './config'
@@ -12,11 +12,15 @@ import { itemText, parseNote, section, type Task, tasks, wikilinkTargets } from 
 export type VaultConfig = Omit<Config, 'skills'>
 export type Clock = () => Date
 
-const FROM = /\s*\(from:\s*([^()]*)\)\s*$/
+// "(from: Weekly Standup)" or "(from: Weekly Standup, due: 6/24)"; the due date is kept as written.
+const FROM = /\s*\(from:\s*([^()]*?)(?:,\s*due:\s*([^()]*))?\)\s*$/
 
 function toCommitment(t: Task): Commitment {
   const m = FROM.exec(t.text)
-  return m ? { text: t.text.slice(0, m.index).trim(), source: m[1].trim() } : { text: t.text, source: '' }
+  if (!m) return { text: t.text, source: '' }
+  const c: Commitment = { text: t.text.slice(0, m.index).trim(), source: m[1].trim() }
+  if (m[2]?.trim()) c.due = m[2].trim()
+  return c
 }
 
 const obsidianLink = (vaultName: string, file: string) =>
@@ -43,12 +47,19 @@ function toMeeting(entry: string, day: Day): Meeting {
   return { title: m[6].trim(), start: atTime(day, hours, minutes) }
 }
 
+// "- **9:00am — Standup** | Attendees: …" names the meeting in its leading bold part; the rest is detail.
+function entryText(item: ListItem): string {
+  const first = item.children[0]
+  const lead = first?.type === 'paragraph' ? first.children[0] : undefined
+  return lead?.type === 'strong' ? toString(lead) : itemText(item)
+}
+
 /** One meeting per subheading under the meetings heading, or per list item when there are no subheadings. */
 function meetings(blocks: RootContent[], day: Day): Meeting[] {
   const headings = blocks.filter((n) => n.type === 'heading')
   const entries = headings.length > 0
     ? headings.map((h) => toString(h))
-    : blocks.flatMap((n) => (n.type === 'list' ? n.children.map(itemText) : []))
+    : blocks.flatMap((n) => (n.type === 'list' ? n.children.map(entryText) : []))
   return entries.map((e) => e.trim()).filter(Boolean).map((e) => toMeeting(e, day))
 }
 
