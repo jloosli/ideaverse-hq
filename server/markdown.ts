@@ -5,14 +5,15 @@ import { gfmFromMarkdown } from 'mdast-util-gfm'
 import { toString } from 'mdast-util-to-string'
 import { gfm } from 'micromark-extension-gfm'
 
-export type Note = { data: Record<string, unknown>; tree: Root }
+/** A note's frontmatter, and its body as markdown source and as a tree. Tree offsets index into `source`. */
+export type Note = { data: Record<string, unknown>; source: string; tree: Root }
 
 // gray-matter evals `---js` frontmatter by default. Vault notes are untrusted, so read it as empty instead.
 const noScript = () => ({})
 
 export function parseNote(text: string): Note {
   const { data, content } = matter(text, { engines: { javascript: noScript, js: noScript } })
-  return { data, tree: fromMarkdown(content, { extensions: [gfm()], mdastExtensions: [gfmFromMarkdown()] }) }
+  return { data, source: content, tree: fromMarkdown(content, { extensions: [gfm()], mdastExtensions: [gfmFromMarkdown()] }) }
 }
 
 /**
@@ -61,37 +62,38 @@ function task(item: ListItem): Task | null {
 }
 
 const WIKILINK = /\[\[([^[\]\n]+?)\]\]/g
+// Blocks whose inline content can hold a wikilink. Code blocks are not among them.
+const INLINE_BLOCKS = new Set(['paragraph', 'heading', 'tableCell'])
 
 /**
- * The note names that [[wikilinks]] in the note point at, lower-cased, without any |label, #heading or folder.
- * Code blocks and inline code don't count.
+ * The targets of the note's [[wikilinks]], lower-cased, without any |label, #heading or .md.
+ * A folder-qualified link keeps its folders (`archive/garden project`).
+ * The links are read from each block's source text, so a formatted label (`[[X|**x**]]`) still counts;
+ * inline code is blanked out first, and code blocks are never read.
  */
-export function wikilinkTargets(tree: Root): Set<string> {
-  const runs: string[] = []
-  // Join the text nodes that sit side by side; anything else (code, links, emphasis) breaks the run.
+export function wikilinkTargets({ tree, source }: Note): Set<string> {
+  const targets = new Set<string>()
   const visit = (n: Nodes) => {
-    if (!('children' in n)) return
-    let run = ''
-    for (const c of n.children) {
-      if (c.type === 'text') {
-        run += c.value
-        continue
+    const at = n.position?.start.offset
+    const until = n.position?.end.offset
+    if (INLINE_BLOCKS.has(n.type) && at !== undefined && until !== undefined) {
+      let text = source.slice(at, until)
+      const blankCode = (c: Nodes) => {
+        const a = c.position?.start.offset
+        const b = c.position?.end.offset
+        if (c.type === 'inlineCode' && a !== undefined && b !== undefined) text = text.slice(0, a - at) + ' '.repeat(b - a) + text.slice(b - at)
+        else if ('children' in c) c.children.forEach(blankCode)
       }
-      runs.push(run)
-      run = ''
-      visit(c)
+      blankCode(n)
+      for (const [, inner] of text.matchAll(WIKILINK)) {
+        const target = inner.split(/\\?\|/)[0].split('#')[0].trim().replace(/\.md$/i, '').replace(/^\/+/, '').toLowerCase()
+        if (target) targets.add(target)
+      }
+      return
     }
-    runs.push(run)
+    if ('children' in n) n.children.forEach(visit)
   }
   visit(tree)
-  const targets = new Set<string>()
-  for (const run of runs) {
-    for (const [, inner] of run.matchAll(WIKILINK)) {
-      const target = inner.split(/\\?\|/)[0].split('#')[0].trim()
-      const name = target.split('/').pop()!.replace(/\.md$/i, '').trim().toLowerCase()
-      if (name) targets.add(name)
-    }
-  }
   return targets
 }
 

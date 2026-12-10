@@ -18,6 +18,7 @@ export function dailyNotePath(cfg: DailyNotesConfig, day: Day): string {
   return path.posix.join(cfg.folder, cfg.filename.replace(TOKEN, (t) => parts[t]))
 }
 
+const READ_BATCH = 64
 const GROUP: Record<string, string> = { YYYY: 'y', MM: 'm', DD: 'd' }
 
 function dayMatcher(filename: string): (rel: string) => Day | null {
@@ -49,10 +50,12 @@ export async function readDailyNotes(vaultPath: string, cfg: DailyNotesConfig, k
     .map((rel) => ({ rel, day: dayOf(rel) }))
     .filter((e): e is { rel: string; day: Day } => e.day !== null && keep(e.day))
     .sort((a, b) => a.day.localeCompare(b.day))
-  return Promise.all(
-    found.map(async ({ rel, day }) => ({
-      day,
-      note: parseNote(await readFile(path.join(dir, rel), 'utf8')),
-    })),
-  )
+  const read = async ({ rel, day }: { rel: string; day: Day }): Promise<DailyNote> => ({
+    day,
+    note: parseNote(await readFile(path.join(dir, rel), 'utf8')),
+  })
+  // Years of daily notes can outnumber the open-file limit, so read them in batches.
+  const notes: DailyNote[] = []
+  for (let i = 0; i < found.length; i += READ_BATCH) notes.push(...(await Promise.all(found.slice(i, i + READ_BATCH).map(read))))
+  return notes
 }

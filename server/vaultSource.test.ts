@@ -56,6 +56,7 @@ describe('GET /api/today from the vault', () => {
       { title: 'Standup', start: '2026-03-15T15:00:00.000Z' },
       { title: 'Design review', start: '2026-03-15T20:30:00.000Z' },
       { title: 'Lunch chat' },
+      { title: 'Planning', start: '2026-03-15T20:00:00.000Z' },
     ])
   })
 
@@ -94,7 +95,7 @@ describe('GET /api/today from the vault', () => {
     const today = (await get('/api/today', SUNDAY_NIGHT, { ...config, commitmentsSince: '2026-04-01' })) as Today
     expect(today.noteExists).toBe(true)
     expect(today.bigThings.map((b) => b.text)).toEqual(['Send the plan', 'Book flights', 'Nested sub-step'])
-    expect(today.meetings).toHaveLength(3)
+    expect(today.meetings).toHaveLength(4)
     expect(today.openCommitments).toBe(0)
   })
 
@@ -119,11 +120,11 @@ describe('GET /api/efforts from the vault', () => {
     expect((await efforts())['Garden Project']).toMatchObject({ lastTouched: '2026-03-15T06:00:00.000Z', daysActive30: 3 })
   })
 
-  it('counts a note 29 days back in the 30-day window but not one 30 days back', async () => {
+  it('counts a note 29 days back in the 30-day window but not one 30 days back, with a formatted link label', async () => {
     expect((await efforts())['Edge Effort']).toMatchObject({ lastTouched: '2026-02-14T07:00:00.000Z', daysActive30: 1 })
   })
 
-  it('ignores links in code and in notes that are not daily notes', async () => {
+  it('ignores links in code, in notes that are not daily notes, and to a same-named note in another folder', async () => {
     expect((await efforts())['Quiet Effort']).toMatchObject({ lastTouched: null, daysActive30: 0 })
   })
 })

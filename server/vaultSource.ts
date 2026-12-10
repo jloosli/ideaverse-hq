@@ -23,18 +23,24 @@ const obsidianLink = (vaultName: string, file: string) =>
   `obsidian://open?vault=${encodeURIComponent(vaultName)}&file=${encodeURIComponent(file)}`
 
 // "09:00 Standup", "2:30 pm – Review", "09:00-09:30: Planning"
-const TIMED = /^(\d{1,2}):(\d{2})\s*([ap]\.?m\.?)?(?:\s*[-–—]\s*\d{1,2}:\d{2}\s*(?:[ap]\.?m\.?)?)?(?:\s*[-–—:|]\s*|\s+)(.+)$/i
+const TIMED = /^(\d{1,2}):(\d{2})\s*([ap]\.?m\.?)?(?:\s*[-–—]\s*(\d{1,2}):\d{2}\s*([ap]\.?m\.?)?)?(?:\s*[-–—:|]\s*|\s+)(.+)$/i
 
 function toMeeting(entry: string, day: Day): Meeting {
   const m = TIMED.exec(entry)
   if (!m) return { title: entry }
   let hours = Number(m[1])
   const minutes = Number(m[2])
-  const meridiem = m[3]?.[0].toLowerCase()
+  let meridiem = m[3]?.[0].toLowerCase()
+  if (!meridiem && m[5]) {
+    // "2:00–3:00 pm" puts the start in the end's half of the day, unless the range crosses noon or midnight ("11:00–1:00 pm").
+    const end = m[5][0].toLowerCase()
+    const crosses = hours % 12 > Number(m[4]) % 12
+    meridiem = crosses ? (end === 'p' ? 'a' : 'p') : end
+  }
   if (meridiem === 'p' && hours < 12) hours += 12
   if (meridiem === 'a' && hours === 12) hours = 0
   if (hours > 23 || minutes > 59) return { title: entry }
-  return { title: m[4].trim(), start: atTime(day, hours, minutes) }
+  return { title: m[6].trim(), start: atTime(day, hours, minutes) }
 }
 
 /** One meeting per subheading under the meetings heading, or per list item when there are no subheadings. */
@@ -67,8 +73,12 @@ async function noteStatus(file: string): Promise<NoteStatus> {
   }
 }
 
-// linkKeys: the lower-cased filename and aliases a wikilink can name.
-type EffortNote = { name: string; rank: number; linkKeys: string[] }
+// linkKeys: the lower-cased filename and aliases a bare wikilink can name.
+// notePath: the lower-cased vault path without .md, for folder-qualified links.
+type EffortNote = { name: string; rank: number; linkKeys: string[]; notePath: string }
+
+const linksTo = (effort: EffortNote, target: string) =>
+  target.includes('/') ? effort.notePath === target || effort.notePath.endsWith('/' + target) : effort.linkKeys.includes(target)
 
 const rankOf = (v: unknown) => {
   const n = Number(v)
@@ -93,7 +103,12 @@ async function readEfforts(vaultPath: string, folders: string[]): Promise<Effort
         files.map(async (f) => {
           const { data } = parseNote(await readFile(path.join(dir, f), 'utf8'))
           const name = f.slice(0, -'.md'.length)
-          return { name, rank: rankOf(data.rank), linkKeys: [name, ...aliasesOf(data.aliases)].map((n) => n.trim().toLowerCase()) }
+          return {
+            name,
+            rank: rankOf(data.rank),
+            linkKeys: [name, ...aliasesOf(data.aliases)].map((n) => n.trim().toLowerCase()),
+            notePath: path.posix.join(folder, name).toLowerCase(),
+          }
         }),
       )
     }),
@@ -131,10 +146,11 @@ export function vaultSource(config: VaultConfig, now: Clock = () => new Date()):
         readEfforts(config.vaultPath, config.effortFolders),
         readDailyNotes(config.vaultPath, config.dailyNotes, (d) => d <= day),
       ])
-      const links = notes.map((n) => ({ day: n.day, targets: wikilinkTargets(n.note.tree) }))
+      const links = notes.map((n) => ({ day: n.day, targets: [...wikilinkTargets(n.note)] }))
       return efforts
-        .map(({ name, rank, linkKeys }) => {
-          const linking = links.filter((l) => linkKeys.some((k) => l.targets.has(k)))
+        .map((effort) => {
+          const { name, rank } = effort
+          const linking = links.filter((l) => l.targets.some((t) => linksTo(effort, t)))
           const last = linking.at(-1)
           return {
             name,
