@@ -21,6 +21,12 @@ describe('server app', () => {
     expect(await get('/api/efforts')).toEqual(await sampleSource.efforts())
   })
 
+  it('GET /api/runs?skillId= lists only that skill\'s runs', async () => {
+    const runs = (await get('/api/runs?skillId=gmail-triage')) as Run[]
+    expect(runs.length).toBeGreaterThan(0)
+    expect(runs.every((r) => r.skillId === 'gmail-triage')).toBe(true)
+  })
+
   it('POST /api/skills/:id/run returns a running run for that skill', async () => {
     const skillId = (await sampleSource.skills())[0].id
     const res = await app.request(`/api/skills/${skillId}/run`, { method: 'POST' })

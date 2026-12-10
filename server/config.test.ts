@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { loadConfig } from './config'
+import { loadConfig, setPinned } from './config'
 
 const example = JSON.parse(readFileSync(new URL('../config.example.json', import.meta.url), 'utf8'))
 const env = { VAULT_PATH: '/tmp/test-vault' }
@@ -60,5 +60,28 @@ describe('loadConfig', () => {
     const missing = () => { throw Object.assign(new Error('nope'), { code: 'ENOENT' }) }
     expect(() => loadConfig({ env, readFile: missing })).toThrow(/config\.local\.json/)
     expect(() => loadConfig({ env, readFile: () => '{ not json' })).toThrow(/config\.local\.json/)
+  })
+})
+
+describe('setPinned', () => {
+  const text = JSON.stringify(example, null, 2) + '\n'
+
+  it('changes only that skill\'s pinned and keeps every other key and value', () => {
+    const out = setPinned(text, 'weekly-review', true)
+    const want = structuredClone(example)
+    want.skills[1].pinned = true
+    expect(JSON.parse(out)).toEqual(want)
+    expect(out).toBe(text.replace('"pinned": false', '"pinned": true'))
+  })
+
+  it('keeps keys the server does not know', () => {
+    const extra = JSON.stringify({ ...example, comment: 'mine', skills: [{ ...example.skills[0], color: 'blue' }] }, null, 4)
+    const out = setPinned(extra, 'daily-note', false)
+    expect(JSON.parse(out)).toEqual({ ...example, comment: 'mine', skills: [{ ...example.skills[0], color: 'blue', pinned: false }] })
+    expect(out).toBe(extra.replace('"pinned": true', '"pinned": false'))
+  })
+
+  it('throws for a skill that is not in the file', () => {
+    expect(() => setPinned(text, 'nope', true)).toThrow(/nope/)
   })
 })

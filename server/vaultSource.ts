@@ -84,7 +84,7 @@ async function noteStatus(file: string): Promise<NoteStatus> {
 
 // linkKeys: the lower-cased filename and aliases a bare wikilink can name.
 // notePath: the lower-cased vault path without .md, for folder-qualified links.
-type EffortNote = { name: string; rank: number; linkKeys: string[]; notePath: string }
+type EffortNote = { name: string; folder: string; file: string; rank: number; linkKeys: string[]; notePath: string }
 
 const linksTo = (effort: EffortNote, target: string) =>
   target.includes('/') ? effort.notePath === target || effort.notePath.endsWith('/' + target) : effort.linkKeys.includes(target)
@@ -114,6 +114,8 @@ async function readEfforts(vaultPath: string, folders: string[]): Promise<Effort
           const name = f.slice(0, -'.md'.length)
           return {
             name,
+            folder,
+            file: path.posix.join(folder, f),
             rank: rankOf(data.rank),
             linkKeys: [name, ...aliasesOf(data.aliases)].map((n) => n.trim().toLowerCase()),
             notePath: path.posix.join(folder, name).toLowerCase(),
@@ -158,11 +160,13 @@ export function vaultSource(config: VaultConfig, now: Clock = () => new Date()):
       const links = notes.map((n) => ({ day: n.day, targets: [...wikilinkTargets(n.note)] }))
       return efforts
         .map((effort) => {
-          const { name, rank } = effort
+          const { name, folder, rank } = effort
           const linking = links.filter((l) => l.targets.some((t) => linksTo(effort, t)))
           const last = linking.at(-1)
           return {
             name,
+            folder,
+            link: obsidianLink(config.vaultName, effort.file),
             rank,
             lastTouched: last ? startOfDay(last.day) : null,
             daysActive30: linking.filter((l) => l.day >= windowStart).length,

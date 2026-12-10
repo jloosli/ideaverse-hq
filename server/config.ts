@@ -1,6 +1,16 @@
+import { readFile, rename, writeFile } from 'node:fs/promises'
 import type { Skill, SkillMode } from '../src/data/types'
 
 export const CONFIG_FILE = 'config.local.json'
+
+/** config.local.json, read and rewritten by pinning. A write goes to a temp file renamed over, so a crash can't leave it half written. */
+export const localConfigFile = {
+  read: () => readFile(CONFIG_FILE, 'utf8'),
+  async write(text: string) {
+    await writeFile(`${CONFIG_FILE}.tmp`, text)
+    await rename(`${CONFIG_FILE}.tmp`, CONFIG_FILE)
+  },
+}
 
 export type SkillConfig = Skill & { prompt: string; allowedTools?: string[] }
 
@@ -47,6 +57,19 @@ export function loadConfig({ env, readFile }: { env: Env; readFile: () => string
     throw new ConfigError(`${CONFIG_FILE} is not valid JSON: ${(err as Error).message}`)
   }
   return { vaultPath, ...parse(raw) }
+}
+
+/**
+ * Returns config file text with one skill's pinned set, every other key and value as it was.
+ * Keeps the file's indentation and trailing newline. Throws a ConfigError when the skill isn't in it.
+ */
+export function setPinned(text: string, skillId: string, pinned: boolean): string {
+  const raw = JSON.parse(text) as { skills?: unknown }
+  const skill = Array.isArray(raw.skills) ? raw.skills.find((s) => isObj(s) && s.id === skillId) : undefined
+  if (!skill) throw new ConfigError(`${CONFIG_FILE} has no skill with id "${skillId}"`)
+  skill.pinned = pinned
+  const indent = /^\{\s*\n([ \t]+)/.exec(text)?.[1] ?? 2
+  return JSON.stringify(raw, null, indent) + (text.endsWith('\n') ? '\n' : '')
 }
 
 function fail(key: string, want: string): never {
