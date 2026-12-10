@@ -22,7 +22,8 @@ export function startServer({ source, port, terminals }: { source: DataSource; p
     )
     server.once('error', reject)
     server.on('upgrade', (req, socket, head) => {
-      if (terminals && new URL(req.url ?? '/', 'http://localhost').pathname === '/api/terminal') terminals.handleUpgrade(req, socket, head)
+      // Compare the path as text: a page can send a request target that new URL() throws on, such as "//[".
+      if (terminals && req.url?.split('?')[0] === '/api/terminal') terminals.handleUpgrade(req, socket, head)
       else socket.destroy()
     })
   })

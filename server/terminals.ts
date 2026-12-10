@@ -145,8 +145,14 @@ export function createTerminals(opts: TerminalOptions) {
         })
         ws.on('message', (raw) => {
           const m = parse(raw)
-          if (m?.type === 'input') pty.write(m.data)
-          if (m?.type === 'resize') pty.resize(dimension(m.cols, pty.cols), dimension(m.rows, pty.rows))
+          // A message can arrive after the process has exited and node-pty has closed the pty, when it throws.
+          // Drop it rather than let it take down the server.
+          try {
+            if (m?.type === 'input') pty.write(m.data)
+            if (m?.type === 'resize') pty.resize(dimension(m.cols, pty.cols), dimension(m.rows, pty.rows))
+          } catch {
+            // the session is ending
+          }
         })
         // Also after the leader exits by itself: the socket closes then, and anything it left in the group ends too.
         ws.on('close', () => void session.end())

@@ -1,4 +1,5 @@
 import { mkdtemp, realpath } from 'node:fs/promises'
+import { connect } from 'node:net'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
@@ -83,11 +84,11 @@ async function setup() {
   const pidIn = async (s: ReturnType<typeof open>, name: string) =>
     Number(await within(`${name} in output`, () => new RegExp(`${name}=(\\d+)\\r?\\n`).exec(s.output())?.[1]))
 
-  return { vault, terminals, open, refusal, pidIn }
+  return { vault, server, terminals, open, refusal, pidIn }
 }
 
 describe('terminal sessions', async () => {
-  const { vault, open, refusal, pidIn } = await setup()
+  const { vault, server, open, refusal, pidIn } = await setup()
 
   it('refuses a connection from another site or local server, with no Origin, or without the token', async () => {
     expect(await refusal({ origin: 'https://evil.example' })).toBe(403)
@@ -96,6 +97,24 @@ describe('terminal sessions', async () => {
     expect(await refusal({ origin: null })).toBe(403)
     expect(await refusal({ token: 'wrong' })).toBe(403)
     expect(await refusal({ token: '' })).toBe(403)
+  })
+
+  it('survives an upgrade whose request target is not a valid URL path', async () => {
+    // A page can send this one: new WebSocket('ws://127.0.0.1:8787//[') puts "//[" on the request line.
+    const answer = await new Promise<string>((done) => {
+      const socket = connect(server.port, '127.0.0.1', () =>
+        socket.write('GET //[ HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n'),
+      )
+      let got = ''
+      socket.on('data', (d) => (got += d))
+      socket.on('close', () => done(got))
+      socket.on('error', () => done(got))
+    })
+    expect(answer).not.toContain('101')
+    const s = open()
+    await s.opened
+    s.ws.close()
+    await s.closed
   })
 
   it('starts at the size the page asks for and follows resizes', async () => {
