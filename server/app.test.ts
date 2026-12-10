@@ -30,6 +30,20 @@ describe('server app', () => {
     expect(typeof run.id).toBe('string')
   })
 
+  it('GET /api/skills/:id/command returns the claude command for a terminal skill', async () => {
+    const skill = (await sampleSource.skills()).find((s) => s.mode === 'terminal')!
+    expect(await get(`/api/skills/${skill.id}/command`)).toEqual({ command: await sampleSource.terminalCommand(skill.id) })
+  })
+
+  it('keeps background and terminal skills on their own routes', async () => {
+    const skills = await sampleSource.skills()
+    const background = skills.find((s) => s.mode === 'background')!
+    const terminal = skills.find((s) => s.mode === 'terminal')!
+    expect((await app.request(`/api/skills/${terminal.id}/run`, { method: 'POST' })).status).toBe(400)
+    expect((await app.request(`/api/skills/${background.id}/command`)).status).toBe(400)
+    expect((await app.request('/api/skills/no-such-skill/command')).status).toBe(404)
+  })
+
   it('POST /api/skills/:id/run returns 404 for a skill not in the list', async () => {
     const res = await app.request('/api/skills/no-such-skill/run', { method: 'POST' })
     expect(res.status).toBe(404)

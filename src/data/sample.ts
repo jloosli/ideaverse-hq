@@ -65,4 +65,5 @@ export const sampleSource: DataSource = {
     }, 4000)
     return run
   },
+  terminalCommand: async (skillId) => `cd ~/vault && claude '/${skillId}'`,
 }

@@ -13,5 +13,6 @@ export function createServerSource(fetchFn: typeof fetch = (...args) => fetch(..
     runs: () => call<Run[]>('/api/runs'),
     efforts: () => call<Effort[]>('/api/efforts'),
     runSkill: (skillId) => call<Run>(`/api/skills/${encodeURIComponent(skillId)}/run`, 'POST'),
+    terminalCommand: async (skillId) => (await call<{ command: string }>(`/api/skills/${encodeURIComponent(skillId)}/command`)).command,
   }
 }

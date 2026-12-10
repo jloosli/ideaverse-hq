@@ -6,6 +6,7 @@ import type { Commitment, DataSource, Effort, Meeting, NoteStatus, Today } from 
 import type { Config } from './config'
 import { type DailyNote, dailyNotePath, readDailyNotes } from './dailyNotes'
 import { isMissing } from './fs'
+import { obsidianLink } from './obsidian'
 import { addDays, atTime, type Day, localDay, startOfDay } from './dates'
 import { itemText, parseNote, section, type Task, tasks, wikilinkTargets } from './markdown'
 
@@ -22,9 +23,6 @@ function toCommitment(t: Task): Commitment {
   if (m[2]?.trim()) c.due = m[2].trim()
   return c
 }
-
-const obsidianLink = (vaultName: string, file: string) =>
-  `obsidian://open?vault=${encodeURIComponent(vaultName)}&file=${encodeURIComponent(file)}`
 
 // "09:00 Standup", "2:30 pm – Review", "09:00-09:30: Planning"
 const TIMED = /^(\d{1,2}):(\d{2})\s*([ap]\.?m\.?)?(?:\s*[-–—]\s*(\d{1,2}):\d{2}\s*([ap]\.?m\.?)?)?(?:\s*[-–—:|]\s*|\s+)(.+)$/i
