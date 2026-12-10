@@ -23,6 +23,22 @@ The browser then reads the sample data directly. The server still starts, and st
 
 Press ⌘K to search skills.
 
+## Terminal tab
+
+The Terminal tab runs sessions in the page: xterm.js in the browser, a pty on the server (node-pty), over a WebSocket at `/api/terminal`.
+
+- **+ Shell** opens your login shell (`$SHELL -l`) in `VAULT_PATH`.
+- Choosing a `terminal` skill, from its button or ⌘K, opens a new session running `claude "<prompt>"` in the vault. The prompt goes to claude as one argument; no shell reads it.
+- Each session is a tab. Closing it sends SIGHUP to the session's process group, as closing a terminal window does, and SIGKILL 2 s later to whatever is still running. A shell passes SIGHUP on to its background jobs. Stopping the server ends every session. Sessions don't survive a page reload or a server restart.
+
+Anyone who can open a session can run commands as you, so the server:
+
+- listens on `127.0.0.1` only;
+- refuses a WebSocket unless its `Origin` is the app's own: a loopback address with the same host and port the request was sent to. Otherwise any web page in your browser, or another local dev server's page, could connect;
+- requires a token, made fresh at each start. The page fetches it from `GET /api/terminal/token`, which another site can't read, and which answers only requests addressed to a loopback host name, against DNS rebinding.
+
+node-pty is a native module. Its macOS build ships without the execute bit on `spawn-helper`; the `postinstall` script sets it.
+
 ## Layout
 
 - `src/data/types.ts` defines `DataSource`, the only thing the screens talk to. The web app gets data from the local server; an Obsidian plugin version would implement the same interface over the vault API.
@@ -56,7 +72,7 @@ The server checks both at startup and exits with a message if one is wrong. It s
 | `effortFolders` | Folders that hold active efforts |
 | `commitmentsSince` | ISO date. Open commitments before it are ignored |
 | `noteStatusFile` | Path in the vault to the daily-note skill's state file |
-| `skills[]` | `id`, `label`, `description`, `mode` (`background` or `terminal`), `pinned`, `prompt` (passed to `claude -p`), and `allowedTools` (required for `background` skills) |
+| `skills[]` | `id`, `label`, `description`, `mode` (`background` or `terminal`), `pinned`, `prompt` (passed to `claude -p` in the background, or to `claude` in the Terminal tab), and `allowedTools` (required for `background` skills) |
 
 The skill buttons and the ⌘K list show the skills from `config.local.json`.
 

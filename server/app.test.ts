@@ -30,18 +30,10 @@ describe('server app', () => {
     expect(typeof run.id).toBe('string')
   })
 
-  it('GET /api/skills/:id/command returns the claude command for a terminal skill', async () => {
-    const skill = (await sampleSource.skills()).find((s) => s.mode === 'terminal')!
-    expect(await get(`/api/skills/${skill.id}/command`)).toEqual({ command: await sampleSource.terminalCommand(skill.id) })
-  })
-
-  it('keeps background and terminal skills on their own routes', async () => {
-    const skills = await sampleSource.skills()
-    const background = skills.find((s) => s.mode === 'background')!
-    const terminal = skills.find((s) => s.mode === 'terminal')!
+  it('runs only background skills with POST /api/skills/:id/run', async () => {
+    const terminal = (await sampleSource.skills()).find((s) => s.mode === 'terminal')!
     expect((await app.request(`/api/skills/${terminal.id}/run`, { method: 'POST' })).status).toBe(400)
-    expect((await app.request(`/api/skills/${background.id}/command`)).status).toBe(400)
-    expect((await app.request('/api/skills/no-such-skill/command')).status).toBe(404)
+    expect((await app.request('/api/skills/no-such-skill/run', { method: 'POST' })).status).toBe(404)
   })
 
   it('refuses a POST from another site', async () => {
@@ -56,5 +48,26 @@ describe('server app', () => {
   it('POST /api/skills/:id/run returns 404 for a skill not in the list', async () => {
     const res = await app.request('/api/skills/no-such-skill/run', { method: 'POST' })
     expect(res.status).toBe(404)
+  })
+
+  describe('GET /api/terminal/token', () => {
+    const withTerminal = createApp(sampleSource, { terminalToken: 'the-token' })
+    const token = (host: string) => withTerminal.request('/api/terminal/token', { headers: { Host: host } })
+
+    it('gives the page the token for opening a terminal', async () => {
+      const res = await token('127.0.0.1:5173')
+      expect(res.status).toBe(200)
+      expect(await res.json()).toEqual({ token: 'the-token' })
+      expect((await token('localhost:8787')).status).toBe(200)
+    })
+
+    // A site that points its own name at 127.0.0.1 (DNS rebinding) is same-origin with the server, so it could read the token.
+    it('refuses a request addressed to another host name', async () => {
+      expect((await token('evil.example:8787')).status).toBe(403)
+    })
+
+    it('is not there when the server has no terminal', async () => {
+      expect((await app.request('/api/terminal/token', { headers: { Host: '127.0.0.1:8787' } })).status).toBe(404)
+    })
   })
 })

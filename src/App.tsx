@@ -6,12 +6,14 @@ import { CommandMenu } from '@/components/CommandMenu'
 import { RecentRuns } from '@/components/RecentRuns'
 import { SkillPanel } from '@/components/SkillPanel'
 import { StatCard } from '@/components/StatCard'
+import { type TerminalSession, TerminalView } from '@/components/TerminalView'
 import { Button } from '@/components/ui/button'
 import { source } from '@/data/source'
 import type { Effort, Meeting, Run, Skill, Today } from '@/data/types'
 import { fmtDay, fmtTime } from '@/lib/time'
 
 type Loaded = [Today, Skill[], Effort[], Run[]]
+type View = 'today' | 'terminal'
 const loadAll = (): Promise<Loaded> => Promise.all([source.today(), source.skills(), source.efforts(), source.runs()])
 
 export default function App() {
@@ -22,6 +24,30 @@ export default function App() {
   const [menuOpen, setMenuOpen] = useState(false)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [notice, setNotice] = useState<{ text: string; kind: 'info' | 'error' } | null>(null)
+  const [view, setView] = useState<View>('today')
+  const [sessions, setSessions] = useState<TerminalSession[]>([])
+  const [activeSession, setActiveSession] = useState<string | null>(null)
+  const [shellCount, setShellCount] = useState(0)
+
+  const startSession = (title: string, skillId?: string) => {
+    const id = crypto.randomUUID()
+    setSessions((list) => [...list, { id, title, skillId, ended: false }])
+    setActiveSession(id)
+    setView('terminal')
+  }
+  const newShell = () => {
+    const n = shellCount + 1
+    setShellCount(n)
+    startSession(n === 1 ? 'Shell' : `Shell ${n}`)
+  }
+  // Removing a session unmounts its pane, which closes its socket; the server then ends its process.
+  const closeSession = (id: string) => {
+    const i = sessions.findIndex((s) => s.id === id)
+    const rest = sessions.filter((s) => s.id !== id)
+    setSessions(rest)
+    if (activeSession === id) setActiveSession(rest[Math.min(i, rest.length - 1)]?.id ?? null)
+  }
+  const endSession = useCallback((id: string) => setSessions((list) => list.map((s) => (s.id === id ? { ...s, ended: true } : s))), [])
 
   const refreshRuns = useCallback(() => source.runs().then(setRuns), [])
 
@@ -52,14 +78,7 @@ export default function App() {
   const run = async (skill: Skill) => {
     setNotice(null)
     try {
-      if (skill.mode === 'terminal') {
-        // #4 opens these in the terminal tab. Until then, hand over the command.
-        // Safari needs the clipboard write to start during the click, so hand it the command as a promise.
-        const text = source.terminalCommand(skill.id).then((command) => new Blob([command], { type: 'text/plain' }))
-        await navigator.clipboard.write([new ClipboardItem({ 'text/plain': text })])
-        setNotice({ text: `Copied the command for ${skill.label}. Paste it into a terminal to run it.`, kind: 'info' })
-        return
-      }
+      if (skill.mode === 'terminal') return startSession(skill.label, skill.id)
       await source.runSkill(skill.id)
       await refreshRuns()
     } catch (err) {
@@ -77,12 +96,12 @@ export default function App() {
     <div className="min-h-screen">
       <header className="mx-auto flex max-w-6xl items-center gap-6 px-6 py-5">
         <span className="text-lg font-semibold tracking-tight">Ideaverse HQ</span>
-        <Tabs defaultValue="today" className="flex-1">
+        <Tabs value={view} onValueChange={(v) => setView(v as View)} className="flex-1">
           <TabsList>
             <TabsTrigger value="today">Today</TabsTrigger>
             <TabsTrigger value="skills" disabled>Skills</TabsTrigger>
             <TabsTrigger value="efforts" disabled>Efforts</TabsTrigger>
-            <TabsTrigger value="terminal" disabled>Terminal</TabsTrigger>
+            <TabsTrigger value="terminal">Terminal</TabsTrigger>
           </TabsList>
         </Tabs>
         <button onClick={() => setMenuOpen(true)} className="rounded-md border px-2 py-1 text-xs text-muted-foreground hover:text-foreground">
@@ -91,7 +110,7 @@ export default function App() {
         <span className="text-sm text-muted-foreground">{fmtDay(new Date().toISOString())}</span>
       </header>
 
-      {loadError && (
+      {view === 'today' && loadError && (
         <main className="mx-auto grid max-w-6xl justify-items-start gap-3 px-6 pb-10">
           <p className="text-sm">Couldn't load the dashboard: {loadError}</p>
           <p className="text-sm text-muted-foreground">Is the server running? Check the terminal running npm run dev.</p>
@@ -99,7 +118,7 @@ export default function App() {
         </main>
       )}
 
-      {today && !loadError && (
+      {view === 'today' && today && !loadError && (
         <main className="mx-auto grid max-w-6xl gap-4 px-6 pb-10">
           {notice && (
             <div
@@ -138,6 +157,16 @@ export default function App() {
           </section>
         </main>
       )}
+
+      <TerminalView
+        sessions={sessions}
+        activeId={activeSession}
+        visible={view === 'terminal'}
+        onSelect={setActiveSession}
+        onNew={newShell}
+        onClose={closeSession}
+        onEnd={endSession}
+      />
 
       <CommandMenu open={menuOpen} setOpen={setMenuOpen} skills={skills} onRun={run} />
     </div>

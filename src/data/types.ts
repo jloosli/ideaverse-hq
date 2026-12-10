@@ -54,6 +54,10 @@ export type Today = {
   dailyNoteLink: string
 }
 
+/** What the terminal tab's WebSocket carries, as JSON text frames. */
+export type TerminalClientMessage = { type: 'input'; data: string } | { type: 'resize'; cols: number; rows: number }
+export type TerminalServerMessage = { type: 'output'; data: string } | { type: 'exit'; code: number } | { type: 'error'; message: string }
+
 /**
  * Everything the screens need. The web app gets it from the local server;
  * an Obsidian plugin would implement the same interface over the vault API.
@@ -64,6 +68,4 @@ export interface DataSource {
   runs(): Promise<Run[]>
   efforts(): Promise<Effort[]>
   runSkill(skillId: string): Promise<Run>
-  /** The shell command that runs a terminal-mode skill. */
-  terminalCommand(skillId: string): Promise<string>
 }
