@@ -7,7 +7,7 @@ import { homedir, userInfo } from 'node:os'
 import path from 'node:path'
 import { isJobLabel, type Job, jobChanges, jobLabel, plistFor } from './launchd'
 import { openRunLog } from './runLog'
-import { loadSetup, stateDir } from './setup'
+import { loadEnv, loadSetup, runLogFile, stateDir } from './setup'
 
 const uninstall = process.argv.includes('--uninstall')
 // Prints what would change, with each new plist, and touches nothing.
@@ -17,11 +17,13 @@ const domain = `gui/${userInfo().uid}`
 const plistPath = (label: string) => path.join(agents, `${label}.plist`)
 const labelOf = (file: string) => path.basename(file, '.plist')
 
-const { claude, skills, runnerOptions } = loadSetup()
+// Removing jobs needs no vault, so --uninstall works even when the config is broken or gone.
+loadEnv()
+const setup = uninstall ? undefined : loadSetup()
 
 // launchd's PATH can't find claude, so the job gets its full path.
 function claudePath(): string {
-  const command = claude[0]
+  const command = setup!.claude[0]
   if (path.isAbsolute(command)) return command
   try {
     return execFileSync('/bin/sh', ['-c', 'command -v "$1"', 'sh', command], { encoding: 'utf8' }).trim()
@@ -48,7 +50,7 @@ async function load(label: string) {
   }
 }
 
-const all = uninstall ? [] : await skills()
+const all = setup ? await setup.skills() : []
 const installed: Job[] = await Promise.all(
   (await readdir(agents).catch(() => [] as string[]))
     .filter((f) => f.endsWith('.plist') && isJobLabel(labelOf(f)))
@@ -73,7 +75,7 @@ if (dryRun) {
 }
 
 // Unloading a job stops a run it has going, so leave a job alone while its skill is running.
-const runs = await (await openRunLog(runnerOptions.runLog)).list()
+const runs = await (await openRunLog(runLogFile())).list()
 const busy = (label: string) => runs.some((r) => r.status === 'running' && jobLabel(r.skillId) === label)
 
 await mkdir(agents, { recursive: true })

@@ -1,4 +1,4 @@
-import type { Run } from '@/data/types'
+import type { Run } from '../data/types'
 
 /**
  * For each skill, its latest scheduled run when that run failed and no later run of the skill

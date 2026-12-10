@@ -8,12 +8,20 @@ import { readSkills } from './vaultSkills'
 /** Where HQ keeps its own files: the run log and the scheduled jobs' output. */
 export const stateDir = path.join(homedir(), '.ideaverse-hq')
 
+/** Reads .env from the working directory, when there is one. */
+export const loadEnv = () => {
+  if (existsSync('.env')) process.loadEnvFile('.env')
+}
+
+/** The run log's path. Call loadEnv first. */
+export const runLogFile = () => process.env.RUN_LOG || path.join(stateDir, 'runs.jsonl')
+
 /**
  * What the server and the commands share: the config, the vault's skills, the claude command and the run log.
  * Reads .env and config.local.json from the working directory, so run from the repo. Exits on a config error.
  */
 export function loadSetup() {
-  if (existsSync('.env')) process.loadEnvFile('.env')
+  loadEnv()
   let config: Config
   try {
     config = loadConfig({ env: process.env, readFile: () => readFileSync(CONFIG_FILE, 'utf8') })
@@ -29,7 +37,7 @@ export function loadSetup() {
     vaultPath: config.vaultPath,
     vaultName: config.vaultName,
     command: claude,
-    runLog: process.env.RUN_LOG || path.join(stateDir, 'runs.jsonl'),
+    runLog: runLogFile(),
   }
   return { config, skills, claude, runnerOptions }
 }

@@ -6,6 +6,7 @@ import type { Run, RunTrigger } from '../src/data/types'
 import type { SkillConfig } from './config'
 import { type LoggedRun, openRunLog } from './runLog'
 import { obsidianLink } from './obsidian'
+import { failedScheduledRuns } from '../src/lib/runs'
 
 export type SkillRunnerOptions = {
   /** The skills defined in the vault, read fresh on each call. */
@@ -19,6 +20,9 @@ export type SkillRunnerOptions = {
 
 // How many lines of output a failed run keeps.
 const TAIL_LINES = 40
+// How long a run's process group gets to end after SIGTERM, before SIGKILL.
+const KILL_AFTER_MS = 3000
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 // How many runs /api/runs returns.
 const LIST_LIMIT = 20
 
@@ -69,8 +73,13 @@ export async function createSkillRunner(opts: SkillRunnerOptions) {
       await Promise.all(live.map((c) => c.ended))
     },
 
-    runs: async (skillId?: string): Promise<Run[]> =>
-      (await log.list()).filter((r) => skillId === undefined || r.skillId === skillId).slice(0, LIST_LIMIT).map(publicRun),
+    /** The latest runs, newest first. Without a skill id, also any scheduled failure Today still shows, however old. */
+    async runs(skillId?: string): Promise<Run[]> {
+      const all = await log.list()
+      const latest = all.filter((r) => skillId === undefined || r.skillId === skillId).slice(0, LIST_LIMIT)
+      if (skillId === undefined) for (const failed of failedScheduledRuns(all)) if (!latest.includes(failed)) latest.push(failed)
+      return latest.map(publicRun)
+    },
 
     runSkill: async (skillId: string, trigger: RunTrigger = 'click'): Promise<Run> => (await start(skillId, trigger)).run,
 
@@ -93,7 +102,9 @@ export async function createSkillRunner(opts: SkillRunnerOptions) {
     const skill = (await opts.skills()).find((s) => s.id === skillId)
     if (!skill) throw new Error(`No skill with id "${skillId}"`)
     // Another click or process may have started it while the skills were read.
-    const started = running.get(skillId) ?? (await runningElsewhere(skillId))
+    // Check this runner's own runs last, with no await between the check and running.set below.
+    const elsewhere = await runningElsewhere(skillId)
+    const started = running.get(skillId) ?? elsewhere
     if (started) return { run: publicRun(started), started: false }
 
     const run: LoggedRun = { id: randomUUID(), skillId, status: 'running', trigger, startedAt: new Date().toISOString(), pid: process.pid }
@@ -125,32 +136,47 @@ export async function createSkillRunner(opts: SkillRunnerOptions) {
         // the group is gone
       }
     }
+    const groupAlive = () => {
+      try {
+        return child.pid !== undefined && (process.kill(-child.pid, 0), true)
+      } catch {
+        return false
+      }
+    }
+    // The group can outlive claude, and a member holding claude's stdout keeps 'close' from firing.
+    // SIGTERM the group, then SIGKILL whatever ignores it. Runs once, from a stop or claude's exit.
+    let ending: Promise<void> | undefined
+    const endGroup = () =>
+      (ending ??= (async () => {
+        signalGroup('SIGTERM')
+        const deadline = Date.now() + KILL_AFTER_MS
+        while (groupAlive() && Date.now() < deadline) await sleep(50)
+        if (!groupAlive()) return
+        signalGroup('SIGKILL')
+        const gone = Date.now() + KILL_AFTER_MS
+        while (groupAlive() && Date.now() < gone) await sleep(50)
+      })())
     const progress = new Progress(vaultPath)
     child.stdout.setEncoding('utf8').on('data', (chunk: string) => progress.stdout(chunk))
     child.stderr.setEncoding('utf8').on('data', (chunk: string) => progress.stderr(chunk))
     let settled = false
     let ended!: () => void
-    children.set(run.id, {
-      kill: () => {
-        signalGroup('SIGTERM')
-        // Whatever ignores SIGTERM gets SIGKILL. unref: the timer doesn't keep the process alive.
-        setTimeout(() => signalGroup('SIGKILL'), 3000).unref()
-      },
-      ended: new Promise((done) => (ended = done)),
-    })
+    children.set(run.id, { kill: () => void endGroup(), ended: new Promise((done) => (ended = done)) })
     const settle = (code: number | null, err?: Error) => {
       if (settled) return
       settled = true
-      // The group can outlive claude. End anything it left behind.
-      signalGroup('SIGTERM')
       progress.flush()
-      finish(run, progress, code, err)
+      // The run is over only once its whole group has ended.
+      endGroup()
+        .then(() => finish(run, progress, code, err))
         .catch((e) => console.error(`Could not record run ${run.id}: ${(e as Error).message}`))
         .finally(() => {
           children.delete(run.id)
           ended()
         })
     }
+    // Once claude exits, end what it left in its group, so the streams close and 'close' fires.
+    child.once('exit', () => void endGroup())
     child.once('error', (err) => settle(null, err))
     child.once('close', (code) => settle(code))
     return { run: publicRun(run), started: true }

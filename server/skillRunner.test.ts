@@ -5,6 +5,7 @@ import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Run } from '../src/data/types'
 import type { SkillConfig } from './config'
+import { processAlive } from './runLog'
 import { createSkillRunner } from './skillRunner'
 
 const fakeClaude = [process.execPath, new URL('./fixtures/fake-claude.mjs', import.meta.url).pathname]
@@ -20,6 +21,8 @@ const skills = [
   skill('slow', '/slow'),
   skill('args', '/args'),
   skill('emphasis', '/emphasis'),
+  skill('stubborn-tool', '/stubborn-tool'),
+  skill('stubborn-tool-slow', '/stubborn-tool-slow'),
 ]
 
 let dir: string
@@ -185,6 +188,39 @@ describe('skill runner', () => {
     expect((await r.runs()).map((x) => x.id)).not.toContain('rare')
     expect((await r.runs('crash')).map((x) => x.id)).toEqual(['rare'])
     expect((await r.runs('write-note')).every((x) => x.skillId === 'write-note')).toBe(true)
+  })
+
+  it('starts one run when the skill is clicked twice at once', async () => {
+    const r = await runner()
+    const [a, b] = await Promise.all([r.runSkill('slow'), r.runSkill('slow')])
+    expect(b.id).toBe(a.id)
+    await finished(r, a.id)
+  })
+
+  it('ends a run whose claude exited while a tool that ignores SIGTERM holds its output', async () => {
+    const r = await runner()
+    const run = await r.ended((await r.runSkill('stubborn-tool')).id)
+    expect(run.status).toBe('ok')
+    expect(processAlive(Number(readFileSync(path.join(vaultPath, '.tool-pid'), 'utf8')), new Date(0).toISOString())).toBe(false)
+  }, 10_000)
+
+  it('waits for a stubborn tool to be killed before stop() resolves', async () => {
+    const r = await runner()
+    await r.runSkill('stubborn-tool-slow')
+    const pidFile = path.join(vaultPath, '.tool-pid')
+    await vi.waitFor(() => readFileSync(pidFile, 'utf8'), { timeout: 3000 })
+    await r.stop()
+    expect(processAlive(Number(readFileSync(pidFile, 'utf8')), new Date(0).toISOString())).toBe(false)
+  }, 10_000)
+
+  it('keeps a failed scheduled run in the list after twenty later runs of other skills', async () => {
+    const line = (id: string, skillId: string, minute: number, trigger: string, status = 'ok') =>
+      JSON.stringify({ id, skillId, status, trigger, startedAt: `2026-03-15T10:${String(minute).padStart(2, '0')}:00.000Z` })
+    mkdirSync(path.dirname(runLog), { recursive: true })
+    const later = Array.from({ length: 25 }, (_, i) => line(`click-${i}`, 'write-note', i + 10, 'click'))
+    writeFileSync(runLog, [line('morning', 'crash', 1, 'schedule', 'failed'), ...later].join('\n') + '\n')
+    const runs = await (await runner()).runs()
+    expect(runs.map((x) => x.id)).toContain('morning')
   })
 
   it('lists a run that another process started on the same log', async () => {

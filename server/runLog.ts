@@ -90,6 +90,12 @@ export async function openRunLog(file: string, { isAlive = processAlive }: { isA
     const runs = await read()
     for (const run of runs.values()) {
       if (run.status !== 'running' || own.has(run.id) || (run.pid !== undefined && isAlive(run.pid, run.startedAt))) continue
+      // The process may have recorded its result and exited since the log was read.
+      const latest = (await read()).get(run.id)
+      if (latest && latest.status !== 'running') {
+        runs.set(run.id, latest)
+        continue
+      }
       const failed: LoggedRun = { ...run, status: 'failed', endedAt: new Date().toISOString(), tail: 'The process running it stopped before it finished.' }
       await save(failed)
       runs.set(run.id, failed)
