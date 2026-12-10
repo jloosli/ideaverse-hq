@@ -1,5 +1,5 @@
 import { readFile, realpath, rename, rm, stat, writeFile } from 'node:fs/promises'
-import type { Skill, SkillMode } from '../src/data/types'
+import type { Skill } from '../src/data/types'
 
 export const CONFIG_FILE = 'config.local.json'
 
@@ -26,10 +26,11 @@ export const localConfigFile = {
   },
 }
 
-export type SkillConfig = Skill & { prompt: string; allowedTools?: string[] }
+/** A skill as its SKILL.md in the vault defines it. Whether it is pinned is kept in config.local.json. */
+export type SkillConfig = Omit<Skill, 'pinned'> & { prompt: string; allowedTools?: string[] }
 
 /** The part of a skill the browser sees. Prompts and tool lists stay on the server. */
-export const toPublicSkill = ({ id, label, description, mode, pinned }: SkillConfig): Skill => ({ id, label, description, mode, pinned })
+export const toPublicSkill = ({ id, label, description, mode }: SkillConfig, pinned: boolean): Skill => ({ id, label, description, mode, pinned })
 
 /** `filename` lists the patterns a daily note's path under `folder` can match; the first one names today's note. */
 export type DailyNotesConfig = { folder: string; filename: string[] }
@@ -42,7 +43,10 @@ export type Config = {
   effortFolders: string[]
   commitmentsSince: string
   noteStatusFile: string
-  skills: SkillConfig[]
+  /** The vault folder that holds one folder per skill, each with a SKILL.md. */
+  skillsFolder: string
+  /** Ids of the skills pinned to the Today screen. */
+  pinnedSkills: string[]
 }
 
 export class ConfigError extends Error {}
@@ -74,14 +78,13 @@ export function loadConfig({ env, readFile }: { env: Env; readFile: () => string
 }
 
 /**
- * Returns config file text with one skill's pinned set, every other key and value as it was.
- * Keeps the file's indentation and trailing newline. Throws a ConfigError when the skill isn't in it.
+ * Returns config file text with the skill added to or removed from pinnedSkills, every other key and value as it was.
+ * Keeps the file's indentation and trailing newline.
  */
 export function setPinned(text: string, skillId: string, pinned: boolean): string {
-  const raw = JSON.parse(text) as { skills?: unknown }
-  const skill = Array.isArray(raw.skills) ? raw.skills.find((s) => isObj(s) && s.id === skillId) : undefined
-  if (!skill) throw new ConfigError(`${CONFIG_FILE} has no skill with id "${skillId}"`)
-  skill.pinned = pinned
+  const raw = JSON.parse(text) as { pinnedSkills?: unknown }
+  const list = Array.isArray(raw.pinnedSkills) ? raw.pinnedSkills.filter((id) => id !== skillId) : []
+  raw.pinnedSkills = pinned ? [...list, skillId] : list
   const indent = /^\{\s*\n([ \t]+)/.exec(text)?.[1] ?? 2
   return JSON.stringify(raw, null, indent) + (text.endsWith('\n') ? '\n' : '')
 }
@@ -99,12 +102,9 @@ function check<T>(v: unknown, key: string, ok: (v: unknown) => v is T, want: str
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
 const isStr = (v: unknown): v is string => typeof v === 'string' && v !== ''
-const isBool = (v: unknown): v is boolean => typeof v === 'boolean'
-const isMode = (v: unknown): v is SkillMode => v === 'background' || v === 'terminal'
 
 const obj = (v: unknown, key: string) => check(v, key, isObj, 'must be an object')
 const str = (v: unknown, key: string) => check(v, key, isStr, 'must be a non-empty string')
-const bool = (v: unknown, key: string) => check(v, key, isBool, 'must be true or false')
 const arr = (v: unknown, key: string) => check(v, key, Array.isArray, 'must be a list')
 const strs = (v: unknown, key: string) => arr(v, key).map((s, i) => str(s, `${key}[${i}]`))
 
@@ -126,32 +126,11 @@ function isoDate(v: unknown, key: string): string {
   return s
 }
 
-function skill(v: unknown, key: string): SkillConfig {
-  const o = obj(v, key)
-  const mode = check(o.mode, `${key}.mode`, isMode, 'must be "background" or "terminal"')
-  if (mode === 'background' && o.allowedTools === undefined) fail(`${key}.allowedTools`, 'is required when mode is "background"')
-  const s: SkillConfig = {
-    id: str(o.id, `${key}.id`),
-    label: str(o.label, `${key}.label`),
-    description: str(o.description, `${key}.description`),
-    mode,
-    pinned: bool(o.pinned, `${key}.pinned`),
-    prompt: str(o.prompt, `${key}.prompt`),
-  }
-  if (o.allowedTools !== undefined) s.allowedTools = strs(o.allowedTools, `${key}.allowedTools`)
-  return s
-}
-
 function parse(raw: unknown): Omit<Config, 'vaultPath'> {
   const o = obj(raw, '(top level)')
   const daily = obj(o.dailyNotes, 'dailyNotes')
   const headings = obj(o.headings, 'headings')
-  const skills = arr(o.skills, 'skills').map((s, i) => skill(s, `skills[${i}]`))
-  const seen = new Set<string>()
-  skills.forEach((s, i) => {
-    if (seen.has(s.id)) fail(`skills[${i}].id`, `repeats "${s.id}"`)
-    seen.add(s.id)
-  })
+  if (o.skills !== undefined) fail('skills', 'is no longer read: each skill\'s settings live in its SKILL.md. See the README.')
   return {
     vaultName: str(o.vaultName, 'vaultName'),
     dailyNotes: { folder: str(daily.folder, 'dailyNotes.folder'), filename: patterns(daily.filename, 'dailyNotes.filename') },
@@ -159,6 +138,7 @@ function parse(raw: unknown): Omit<Config, 'vaultPath'> {
     effortFolders: strs(o.effortFolders, 'effortFolders'),
     commitmentsSince: isoDate(o.commitmentsSince, 'commitmentsSince'),
     noteStatusFile: str(o.noteStatusFile, 'noteStatusFile'),
-    skills,
+    skillsFolder: str(o.skillsFolder, 'skillsFolder'),
+    pinnedSkills: o.pinnedSkills === undefined ? [] : strs(o.pinnedSkills, 'pinnedSkills'),
   }
 }

@@ -9,7 +9,7 @@ import { createSkillRunner } from './skillRunner'
 const fakeClaude = [process.execPath, new URL('./fixtures/fake-claude.mjs', import.meta.url).pathname]
 
 const skill = (id: string, prompt: string): SkillConfig =>
-  ({ id, label: id, description: id, mode: 'background', pinned: true, prompt, allowedTools: ['Read', 'Edit'] })
+  ({ id, label: id, description: id, mode: 'background', prompt, allowedTools: ['Read', 'Edit'] })
 
 const skills = [
   skill('write-note', '/write-note'),
@@ -32,7 +32,7 @@ beforeEach(() => {
 })
 afterEach(() => rmSync(dir, { recursive: true, force: true }))
 
-const runner = () => createSkillRunner({ skills, vaultPath, vaultName: 'Test Vault', command: fakeClaude, runLog })
+const runner = () => createSkillRunner({ skills: async () => skills, vaultPath, vaultName: 'Test Vault', command: fakeClaude, runLog })
 
 async function finished(r: Awaited<ReturnType<typeof runner>>, id: string): Promise<Run> {
   return vi.waitFor(async () => {
@@ -70,7 +70,7 @@ describe('skill runner', () => {
   it('links the written note when VAULT_PATH is a symlink to the vault', async () => {
     const link = path.join(dir, 'vault-link')
     symlinkSync(vaultPath, link)
-    const r = await createSkillRunner({ skills, vaultPath: link, vaultName: 'Test Vault', command: fakeClaude, runLog })
+    const r = await createSkillRunner({ skills: async () => skills, vaultPath: link, vaultName: 'Test Vault', command: fakeClaude, runLog })
     const run = await finished(r, (await r.runSkill('edit-quietly')).id)
     expect(run.outputLink).toBe('obsidian://open?vault=Test%20Vault&file=Calendar%2FToday.md')
   })
@@ -139,7 +139,7 @@ describe('skill runner', () => {
   })
 
   it('fails a run whose command cannot start, and says so', async () => {
-    const r = await createSkillRunner({ skills, vaultPath, vaultName: 'V', command: [path.join(dir, 'no-such-claude')], runLog })
+    const r = await createSkillRunner({ skills: async () => skills, vaultPath, vaultName: 'V', command: [path.join(dir, 'no-such-claude')], runLog })
     const run = await finished(r, (await r.runSkill('write-note')).id)
     expect(run.status).toBe('failed')
     expect(run.tail).toMatch(/Could not start .*no-such-claude/)

@@ -11,10 +11,10 @@ import { createTerminals } from './terminals'
 
 const fakeClaude = path.join(import.meta.dirname, 'fixtures', 'fake-claude-tty.mjs')
 const skills: SkillConfig[] = [
-  { id: 'review', label: 'Review', description: 'Talk it through', mode: 'terminal', pinned: false, prompt: "/review what's new" },
-  { id: 'wait', label: 'Wait', description: 'Stays open', mode: 'terminal', pinned: false, prompt: '/wait' },
-  { id: 'orphan', label: 'Orphan', description: 'Leaves a tool behind', mode: 'terminal', pinned: false, prompt: '/orphan' },
-  { id: 'daily', label: 'Daily', description: 'Runs alone', mode: 'background', pinned: true, prompt: '/daily', allowedTools: ['Read'] },
+  { id: 'review', label: 'Review', description: 'Talk it through', mode: 'terminal', prompt: "/review what's new" },
+  { id: 'wait', label: 'Wait', description: 'Stays open', mode: 'terminal', prompt: '/wait' },
+  { id: 'orphan', label: 'Orphan', description: 'Leaves a tool behind', mode: 'terminal', prompt: '/orphan' },
+  { id: 'daily', label: 'Daily', description: 'Runs alone', mode: 'background', prompt: '/daily', allowedTools: ['Read'] },
 ]
 
 type Message = { type: 'output'; data: string } | { type: 'exit'; code: number } | { type: 'error'; message: string }
@@ -40,7 +40,7 @@ const alive = (pid: number) => {
 
 async function setup() {
   const vault = await realpath(await mkdtemp(path.join(tmpdir(), 'hq-terminal-')))
-  const terminals = createTerminals({ vaultPath: vault, shell: ['/bin/bash', '--norc', '--noprofile'], command: ['node', fakeClaude], skills })
+  const terminals = createTerminals({ vaultPath: vault, shell: ['/bin/bash', '--norc', '--noprofile'], command: ['node', fakeClaude], skills: async () => skills })
   const server = await startServer({ source: sampleSource, port: 0, terminals })
   afterAll(async () => {
     await terminals.stop()

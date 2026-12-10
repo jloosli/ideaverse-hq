@@ -14,7 +14,8 @@ export type TerminalOptions = {
   shell: string[]
   /** The program and any leading arguments that stand for `claude`. Tests pass a fake. */
   command: string[]
-  skills: SkillConfig[]
+  /** The skills defined in the vault, read fresh on each call. */
+  skills: () => Promise<SkillConfig[]>
 }
 
 export type Terminals = ReturnType<typeof createTerminals>
@@ -63,9 +64,15 @@ export function createTerminals(opts: TerminalOptions) {
   let stopping = false
 
   // A plain shell with no skill, else `claude "<prompt>"`. No shell parses the prompt: it goes to claude as one argument.
-  const programFor = (skillId: string | null): { argv: string[] } | { error: string } => {
+  const programFor = async (skillId: string | null): Promise<{ argv: string[] } | { error: string }> => {
     if (skillId === null) return { argv: opts.shell }
-    const skill = opts.skills.find((s) => s.id === skillId)
+    let skills: SkillConfig[]
+    try {
+      skills = await opts.skills()
+    } catch (err) {
+      return { error: `Could not read the skills: ${(err as Error).message}` }
+    }
+    const skill = skills.find((s) => s.id === skillId)
     if (!skill) return { error: `No skill with id "${skillId}"` }
     if (skill.mode !== 'terminal') return { error: `${skill.label} runs in the background` }
     return { argv: [...opts.command, skill.prompt] }
@@ -83,80 +90,88 @@ export function createTerminals(opts: TerminalOptions) {
         return refuse(socket, 403, 'Forbidden')
       }
       if (stopping) return refuse(socket, 503, 'Service Unavailable')
-      wss.handleUpgrade(req, socket, head, (ws) => {
-        ws.on('error', () => ws.terminate()) // a bad frame from the page; the close handler ends the session
-        if (stopping) return ws.close(1001)
-        const send = (m: ServerMessage) => ws.send(JSON.stringify(m))
-        const program = programFor(url.searchParams.get('skill'))
-        if ('error' in program) {
-          send({ type: 'error', message: program.error })
-          return ws.close(1008)
-        }
-        const [file, ...args] = program.argv
-        const pty = spawnPty(file, args, {
-          name: 'xterm-256color',
-          cols: dimension(url.searchParams.get('cols'), 80),
-          rows: dimension(url.searchParams.get('rows'), 24),
-          cwd: opts.vaultPath,
-          env: { ...process.env, TERM: 'xterm-256color', COLORTERM: 'truecolor' },
-        })
-        let resolveExited!: () => void
-        const exited = new Promise<void>((done) => (resolveExited = done))
-        // The pty's process leads its own process group, which holds what it starts (claude's tools, a shell's
-        // foreground command). The group outlives its leader while any member is left, so watch the group, not the leader.
-        const group = -pty.pid
-        const groupAlive = () => {
-          try {
-            process.kill(group, 0)
-            return true
-          } catch {
-            return false
+      // Read the skill before upgrading, so the session starts with its program known. The socket can fail meanwhile;
+      // an unhandled error would take down the server.
+      const dropSocket = () => socket.destroy()
+      socket.on('error', dropSocket)
+      programFor(url.searchParams.get('skill')).then((program) => {
+        socket.off('error', dropSocket)
+        if (socket.destroyed) return
+        if (stopping) return refuse(socket, 503, 'Service Unavailable')
+        wss.handleUpgrade(req, socket, head, (ws) => {
+          ws.on('error', () => ws.terminate()) // a bad frame from the page; the close handler ends the session
+          if (stopping) return ws.close(1001)
+          const send = (m: ServerMessage) => ws.send(JSON.stringify(m))
+          if ('error' in program) {
+            send({ type: 'error', message: program.error })
+            return ws.close(1008)
           }
-        }
-        const signal = (sig: NodeJS.Signals) => {
-          try {
-            process.kill(group, sig)
-          } catch {
-            // the group is gone
+          const [file, ...args] = program.argv
+          const pty = spawnPty(file, args, {
+            name: 'xterm-256color',
+            cols: dimension(url.searchParams.get('cols'), 80),
+            rows: dimension(url.searchParams.get('rows'), 24),
+            cwd: opts.vaultPath,
+            env: { ...process.env, TERM: 'xterm-256color', COLORTERM: 'truecolor' },
+          })
+          let resolveExited!: () => void
+          const exited = new Promise<void>((done) => (resolveExited = done))
+          // The pty's process leads its own process group, which holds what it starts (claude's tools, a shell's
+          // foreground command). The group outlives its leader while any member is left, so watch the group, not the leader.
+          const group = -pty.pid
+          const groupAlive = () => {
+            try {
+              process.kill(group, 0)
+              return true
+            } catch {
+              return false
+            }
           }
-        }
-        let ending: Promise<void> | undefined
-        const session = {
-          // SIGHUP, as when a terminal window closes; a shell passes it on to its background jobs. Then SIGKILL
-          // whatever in the group ignored it, even when the leader has already exited.
-          end() {
-            ending ??= (async () => {
-              signal('SIGHUP')
-              const deadline = Date.now() + KILL_AFTER_MS
-              while (groupAlive() && Date.now() < deadline) await sleep(50)
-              signal('SIGKILL')
-              await exited
-              sessions.delete(session)
-            })()
-            return ending
-          },
-        }
-        sessions.add(session)
-        pty.onData((data) => send({ type: 'output', data }))
-        pty.onExit(({ exitCode }) => {
-          resolveExited()
-          send({ type: 'exit', code: exitCode })
-          ws.close(1000)
-        })
-        ws.on('message', (raw) => {
-          const m = parse(raw)
-          // A message can arrive after the process has exited and node-pty has closed the pty, when it throws.
-          // Drop it rather than let it take down the server.
-          try {
-            if (m?.type === 'input') pty.write(m.data)
-            if (m?.type === 'resize') pty.resize(dimension(m.cols, pty.cols), dimension(m.rows, pty.rows))
-          } catch {
-            // the session is ending
+          const signal = (sig: NodeJS.Signals) => {
+            try {
+              process.kill(group, sig)
+            } catch {
+              // the group is gone
+            }
           }
+          let ending: Promise<void> | undefined
+          const session = {
+            // SIGHUP, as when a terminal window closes; a shell passes it on to its background jobs. Then SIGKILL
+            // whatever in the group ignored it, even when the leader has already exited.
+            end() {
+              ending ??= (async () => {
+                signal('SIGHUP')
+                const deadline = Date.now() + KILL_AFTER_MS
+                while (groupAlive() && Date.now() < deadline) await sleep(50)
+                signal('SIGKILL')
+                await exited
+                sessions.delete(session)
+              })()
+              return ending
+            },
+          }
+          sessions.add(session)
+          pty.onData((data) => send({ type: 'output', data }))
+          pty.onExit(({ exitCode }) => {
+            resolveExited()
+            send({ type: 'exit', code: exitCode })
+            ws.close(1000)
+          })
+          ws.on('message', (raw) => {
+            const m = parse(raw)
+            // A message can arrive after the process has exited and node-pty has closed the pty, when it throws.
+            // Drop it rather than let it take down the server.
+            try {
+              if (m?.type === 'input') pty.write(m.data)
+              if (m?.type === 'resize') pty.resize(dimension(m.cols, pty.cols), dimension(m.rows, pty.rows))
+            } catch {
+              // the session is ending
+            }
+          })
+          // Also after the leader exits by itself: the socket closes then, and anything it left in the group ends too.
+          ws.on('close', () => void session.end())
         })
-        // Also after the leader exits by itself: the socket closes then, and anything it left in the group ends too.
-        ws.on('close', () => void session.end())
-      })
+      }).catch(dropSocket)
     },
     /** Ends every session and refuses new ones. Call before the server exits. */
     async stop() {

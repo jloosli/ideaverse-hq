@@ -8,7 +8,8 @@ import { type LoggedRun, openRunLog } from './runLog'
 import { obsidianLink } from './obsidian'
 
 export type SkillRunnerOptions = {
-  skills: SkillConfig[]
+  /** The skills defined in the vault, read fresh on each call. */
+  skills: () => Promise<SkillConfig[]>
   vaultPath: string
   vaultName: string
   /** The program and any leading arguments that stand for `claude`. Tests pass a fake. */
@@ -48,7 +49,7 @@ export async function createSkillRunner(opts: SkillRunnerOptions) {
       if (startError) lines.push(`Could not start ${opts.command[0]}: ${startError.message}`)
       else if (stopping) lines.push('Stopped: server stopped')
       else if (exitCode !== 0) lines.push(`claude exited with code ${exitCode}`)
-      for (const tool of denied) lines.push(`Denied tool: ${tool}. Add it to this skill's allowedTools in config.local.json.`)
+      for (const tool of denied) lines.push(`Denied tool: ${tool}. Add it to metadata.hq.allowedTools in this skill's SKILL.md.`)
       ended.tail = lines.slice(-TAIL_LINES).join('\n')
     }
     running.delete(run.skillId)
@@ -71,8 +72,11 @@ export async function createSkillRunner(opts: SkillRunnerOptions) {
       if (stopping) throw new Error('The server is shutting down')
       const existing = running.get(skillId)
       if (existing) return existing
-      const skill = opts.skills.find((s) => s.id === skillId)
+      const skill = (await opts.skills()).find((s) => s.id === skillId)
       if (!skill) throw new Error(`No skill with id "${skillId}"`)
+      // Another click may have started it while the skills were read.
+      const started = running.get(skillId)
+      if (started) return started
 
       const run: Run = { id: randomUUID(), skillId, status: 'running', startedAt: new Date().toISOString() }
       running.set(skillId, run)

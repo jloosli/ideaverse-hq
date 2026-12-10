@@ -6,13 +6,13 @@ const example = JSON.parse(readFileSync(new URL('../config.example.json', import
 const env = { VAULT_PATH: '/tmp/test-vault' }
 const load = (raw: unknown, e: Record<string, string | undefined> = env) =>
   loadConfig({ env: e, readFile: () => JSON.stringify(raw) })
-const withSkill = (skill: Record<string, unknown>) => ({ ...example, skills: [skill] })
 
 describe('loadConfig', () => {
   it('accepts config.example.json', () => {
     const config = load(example)
     expect(config.vaultPath).toBe('/tmp/test-vault')
-    expect(config.skills.length).toBeGreaterThan(0)
+    expect(config.skillsFolder).toBe('.claude/skills')
+    expect(config.pinnedSkills).toEqual(['daily-note'])
   })
 
   it('names a missing key', () => {
@@ -30,18 +30,13 @@ describe('loadConfig', () => {
     expect(() => load({ ...example, commitmentsSince: '2026-02-30' })).toThrow(/commitmentsSince/)
   })
 
-  it('rejects an unknown skill mode', () => {
-    expect(() => load(withSkill({ ...example.skills[0], mode: 'sometimes' }))).toThrow(/skills\[0\]\.mode/)
+  it('treats a missing pinnedSkills as none pinned', () => {
+    const { pinnedSkills: _, ...rest } = example
+    expect(load(rest).pinnedSkills).toEqual([])
   })
 
-  it('requires allowedTools on a background skill', () => {
-    const { allowedTools: _, ...skill } = example.skills.find((s: { mode: string }) => s.mode === 'background')
-    expect(() => load(withSkill(skill))).toThrow(/skills\[0\]\.allowedTools/)
-  })
-
-  it('lets a terminal skill leave out allowedTools', () => {
-    const skill = { id: 't', label: 'T', description: 'd', mode: 'terminal', pinned: false, prompt: '/t' }
-    expect(load(withSkill(skill)).skills[0].id).toBe('t')
+  it('says the skills list now lives in the vault', () => {
+    expect(() => load({ ...example, skills: [] })).toThrow(/skills.*SKILL\.md/)
   })
 
   it('takes dailyNotes.filename as one pattern or a list of them', () => {
@@ -66,22 +61,24 @@ describe('loadConfig', () => {
 describe('setPinned', () => {
   const text = JSON.stringify(example, null, 2) + '\n'
 
-  it('changes only that skill\'s pinned and keeps every other key and value', () => {
-    const out = setPinned(text, 'weekly-review', true)
-    const want = structuredClone(example)
-    want.skills[1].pinned = true
-    expect(JSON.parse(out)).toEqual(want)
-    expect(out).toBe(text.replace('"pinned": false', '"pinned": true'))
+  it('adds and removes the skill in pinnedSkills and keeps every other key and value', () => {
+    const on = setPinned(text, 'weekly-review', true)
+    expect(JSON.parse(on)).toEqual({ ...example, pinnedSkills: ['daily-note', 'weekly-review'] })
+    const off = setPinned(on, 'daily-note', false)
+    expect(JSON.parse(off)).toEqual({ ...example, pinnedSkills: ['weekly-review'] })
+    expect(off.endsWith('}\n')).toBe(true)
   })
 
-  it('keeps keys the server does not know', () => {
-    const extra = JSON.stringify({ ...example, comment: 'mine', skills: [{ ...example.skills[0], color: 'blue' }] }, null, 4)
+  it('keeps the indentation and keys the server does not know', () => {
+    const extra = JSON.stringify({ ...example, comment: 'mine' }, null, 4)
     const out = setPinned(extra, 'daily-note', false)
-    expect(JSON.parse(out)).toEqual({ ...example, comment: 'mine', skills: [{ ...example.skills[0], color: 'blue', pinned: false }] })
-    expect(out).toBe(extra.replace('"pinned": true', '"pinned": false'))
+    expect(JSON.parse(out)).toEqual({ ...example, comment: 'mine', pinnedSkills: [] })
+    expect(out).toMatch(/^\{\n {4}"/)
   })
 
-  it('throws for a skill that is not in the file', () => {
-    expect(() => setPinned(text, 'nope', true)).toThrow(/nope/)
+  it('adds pinnedSkills when the file has none, and pins a skill once', () => {
+    const { pinnedSkills: _, ...rest } = example
+    const out = setPinned(setPinned(JSON.stringify(rest), 'a', true), 'a', true)
+    expect(JSON.parse(out).pinnedSkills).toEqual(['a'])
   })
 })

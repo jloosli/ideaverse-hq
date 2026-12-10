@@ -8,6 +8,7 @@ import { apiPort } from './port'
 import { createSkillRunner } from './skillRunner'
 import { createTerminals } from './terminals'
 import { vaultSource } from './vaultSource'
+import { readSkills } from './vaultSkills'
 
 if (existsSync('.env')) process.loadEnvFile('.env')
 
@@ -28,18 +29,19 @@ try {
   process.exit(1)
 }
 
-// Today and Efforts come from the vault, skills from config, and runs from the run log.
+// Today, Efforts and the skills come from the vault, pins from config, and runs from the run log.
+const skills = () => readSkills(config.vaultPath, config.skillsFolder)
 const claude = [process.env.CLAUDE_COMMAND || 'claude']
 const runner = await createSkillRunner({
-  skills: config.skills,
+  skills,
   vaultPath: config.vaultPath,
   vaultName: config.vaultName,
   command: claude,
   runLog: process.env.RUN_LOG || path.join(homedir(), '.ideaverse-hq', 'runs.jsonl'),
 })
 // A login shell, as a new Terminal window opens, so the shell's PATH and setup match.
-const terminals = createTerminals({ vaultPath: config.vaultPath, shell: [process.env.SHELL || '/bin/zsh', '-l'], command: claude, skills: config.skills })
-const source = configuredSource(vaultSource(config), { skills: config.skills, runner, configFile: localConfigFile })
+const terminals = createTerminals({ vaultPath: config.vaultPath, shell: [process.env.SHELL || '/bin/zsh', '-l'], command: claude, skills })
+const source = configuredSource(vaultSource(config), { skills, pinned: config.pinnedSkills, runner, configFile: localConfigFile })
 const server = await startServer({ source, port, terminals })
 
 // tsx watch restarts the server on every save. Stop the runs and terminals first, so no claude keeps editing the vault unwatched.
