@@ -19,6 +19,10 @@ describe('apiPort', () => {
     expect(apiPort({}, envFile('API_PORT=9001\n'))).toBe(9001)
   })
 
+  it.each(['0', '', 'abc', '70000', '80.5'])('rejects API_PORT=%j', (value) => {
+    expect(() => apiPort({ API_PORT: value }, '/nonexistent/.env')).toThrow(/API_PORT/)
+  })
+
   it('prefers the environment over .env, as the server does', () => {
     expect(apiPort({ API_PORT: '9002' }, envFile('API_PORT=9001\n'))).toBe(9002)
   })

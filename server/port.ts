@@ -8,5 +8,10 @@ export const DEFAULT_API_PORT = 8787
 // Vite's /api proxy calls this too, so both sides agree on the port.
 export function apiPort(env: NodeJS.ProcessEnv = process.env, envFile = '.env'): number {
   const fromFile = existsSync(envFile) ? parseEnv(readFileSync(envFile, 'utf8')).API_PORT : undefined
-  return Number(env.API_PORT ?? fromFile ?? DEFAULT_API_PORT)
+  const raw = env.API_PORT ?? fromFile ?? String(DEFAULT_API_PORT)
+  const port = Number(raw)
+  if (!/^\d+$/.test(raw.trim()) || port < 1 || port > 65535) {
+    throw new Error(`API_PORT must be a whole number from 1 to 65535, got "${raw}"`)
+  }
+  return port
 }

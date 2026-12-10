@@ -12,6 +12,9 @@ export default defineConfig({
   },
   server: {
     host: '127.0.0.1',
+    // Vite serves any file under the project root. Keep its default deny list and add the local config,
+    // which holds the vault layout and skill prompts.
+    fs: { deny: ['.env', '.env.*', '*.{crt,pem}', '**/.git/**', 'config.local.json'] },
     proxy: { '/api': `http://127.0.0.1:${apiPort()}` },
   },
   test: {

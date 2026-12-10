@@ -16,7 +16,13 @@ try {
   process.exit(1)
 }
 
-const port = apiPort()
+let port: number
+try {
+  port = apiPort()
+} catch (err) {
+  console.error(`Config error: ${(err as Error).message}`)
+  process.exit(1)
+}
 
 // Skills come from config. The other endpoints return sample values until the server reads the vault.
 const server = await startServer({ source: configuredSource(sampleSource, config.skills), port })
