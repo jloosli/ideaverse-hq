@@ -1,0 +1,24 @@
+import type { AddressInfo } from 'node:net'
+import { serve } from '@hono/node-server'
+import type { DataSource } from '../src/data/types'
+import { createApp } from './app'
+
+// Loopback only. The server will read the vault and start processes, so nothing
+// else on the network may reach it.
+export const HOST = '127.0.0.1'
+
+export type RunningServer = { address: string; port: number; close: () => Promise<void> }
+
+export function startServer({ source, port }: { source: DataSource; port: number }): Promise<RunningServer> {
+  const app = createApp(source)
+  return new Promise((resolve, reject) => {
+    const server = serve({ fetch: app.fetch, hostname: HOST, port }, (info: AddressInfo) =>
+      resolve({
+        address: info.address,
+        port: info.port,
+        close: () => new Promise((done) => server.close(() => done())),
+      }),
+    )
+    server.once('error', reject)
+  })
+}
