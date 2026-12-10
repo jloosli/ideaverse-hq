@@ -190,6 +190,13 @@ describe('skill runner', () => {
     expect((await r.runs('write-note')).every((x) => x.skillId === 'write-note')).toBe(true)
   })
 
+  it('refuses to run a terminal skill in the background', async () => {
+    const terminal: SkillConfig = { id: 'chat', label: 'Chat', description: 'chat', mode: 'terminal', prompt: '/write-note' }
+    const r = await createSkillRunner({ skills: async () => [terminal], vaultPath, vaultName: 'V', command: fakeClaude, runLog })
+    await expect(r.runSkill('chat', 'schedule')).rejects.toThrow(/Chat runs in the terminal/)
+    expect(await r.runs()).toEqual([])
+  })
+
   it('starts one run when the skill is clicked twice at once', async () => {
     const r = await runner()
     const [a, b] = await Promise.all([r.runSkill('slow'), r.runSkill('slow')])

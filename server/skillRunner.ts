@@ -101,6 +101,8 @@ export async function createSkillRunner(opts: SkillRunnerOptions) {
     if (existing) return { run: publicRun(existing), started: false }
     const skill = (await opts.skills()).find((s) => s.id === skillId)
     if (!skill) throw new Error(`No skill with id "${skillId}"`)
+    // A terminal skill expects someone to answer it, so it never runs as claude -p.
+    if (skill.mode !== 'background') throw new Error(`${skill.label} runs in the terminal, not in the background`)
     // Another click or process may have started it while the skills were read.
     // Check this runner's own runs last, with no await between the check and running.set below.
     const elsewhere = await runningElsewhere(skillId)
