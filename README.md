@@ -11,7 +11,7 @@ npm install
 npm run dev
 ```
 
-`npm run dev` starts the server and Vite together. Vite proxies `/api` to the server (port 8787, or `API_PORT`). If the server stops on a config error, Vite keeps running.
+`npm run dev` starts the server and Vite together. Open http://127.0.0.1:7410. Vite proxies `/api` to the server on port 7411. If the server stops on a config error, Vite keeps running.
 
 To run the screens on made-up sample data, with no `.env` or `config.local.json`:
 
@@ -22,6 +22,29 @@ VITE_SAMPLE=1 npm run dev
 The browser then reads the sample data directly. The server still starts, and stops with a config error if there is no config. That's harmless here.
 
 Press ⌘K to search skills.
+
+### While you work
+
+Leave `npm run dev` running in its own terminal tab. It reloads itself as you edit: `tsx watch` restarts the server when a file under `server/` changes, and Vite hot-reloads the page.
+
+- **Stop:** Ctrl-C.
+- **Restart:** Ctrl-C, then `npm run dev` again. Saving any server file also restarts the server.
+
+To keep it running without a tab open, run it in tmux:
+
+```sh
+tmux new -s hq 'npm run dev'   # start it; Ctrl-b then d to detach and leave it running
+tmux attach -t hq              # come back to see its output
+tmux kill-session -t hq        # stop it
+```
+
+The session exists only to run `npm run dev`, so it closes when that stops. To restart, attach and press Ctrl-C (or run `kill-session`), then start it again with the first command.
+
+### Ports
+
+HQ uses 7410 for the page and 7411 for the server, away from the ports other dev tools default to (Vite's 5173, wrangler's 8787, 3000, 8080), so it can stay running while you work on other projects. Set `WEB_PORT` and `API_PORT` in `.env` or the environment to change them. If a port is taken, the process that needs it stops with an error rather than moving to another port. The other one keeps running, so press Ctrl-C before starting again.
+
+A second copy, for example in a git worktree, needs its own ports: `WEB_PORT=7420 API_PORT=7421 npm run dev`.
 
 ## Terminal tab
 
