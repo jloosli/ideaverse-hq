@@ -54,7 +54,9 @@ export default function App() {
     try {
       if (skill.mode === 'terminal') {
         // #4 opens these in the terminal tab. Until then, hand over the command.
-        await navigator.clipboard.writeText(await source.terminalCommand(skill.id))
+        // Safari needs the clipboard write to start during the click, so hand it the command as a promise.
+        const text = source.terminalCommand(skill.id).then((command) => new Blob([command], { type: 'text/plain' }))
+        await navigator.clipboard.write([new ClipboardItem({ 'text/plain': text })])
         setNotice({ text: `Copied the command for ${skill.label}. Paste it into a terminal to run it.`, kind: 'info' })
         return
       }

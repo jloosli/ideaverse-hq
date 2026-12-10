@@ -36,9 +36,12 @@ export async function openRunLog(file: string): Promise<RunLog> {
     }
   }
 
+  // A crash can leave half a line at the end. End it, so the next line starts clean.
+  if (text && !text.endsWith('\n')) await appendFile(file, '\n')
+
   const save = async (run: LoggedRun) => {
-    runs.set(run.id, run)
     await appendFile(file, JSON.stringify(run) + '\n')
+    runs.set(run.id, run)
   }
 
   for (const run of [...runs.values()]) {

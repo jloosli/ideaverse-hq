@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs'
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -110,6 +110,26 @@ describe('skill runner', () => {
     const after = await runner()
     expect((await after.runs()).map((r) => r.id)).toEqual([newer.id, older.id])
     expect((await after.runs())[1]).toEqual(older)
+  })
+
+  it('keeps new runs readable after a crash left half a line at the end of the log', async () => {
+    mkdirSync(path.dirname(runLog), { recursive: true })
+    writeFileSync(runLog, '{"id":"half-writ')
+    const r = await runner()
+    const started = await r.runSkill('write-note')
+    await finished(r, started.id)
+    expect((await (await runner()).runs()).find((x) => x.id === started.id)?.status).toBe('ok')
+  })
+
+  it('does not hold a skill as running when the run could not be logged', async () => {
+    const r = await runner()
+    mkdirSync(path.dirname(runLog), { recursive: true })
+    writeFileSync(runLog, '')
+    chmodSync(runLog, 0o444)
+    await expect(r.runSkill('write-note')).rejects.toThrow()
+    chmodSync(runLog, 0o644)
+    const run = await finished(r, (await r.runSkill('write-note')).id)
+    expect(run.status).toBe('ok')
   })
 
   it('marks runs that were running when the server stopped as failed', async () => {

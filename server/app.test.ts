@@ -44,6 +44,15 @@ describe('server app', () => {
     expect((await app.request('/api/skills/no-such-skill/command')).status).toBe(404)
   })
 
+  it('refuses a POST from another site', async () => {
+    const skillId = (await sampleSource.skills()).find((s) => s.mode === 'background')!.id
+    const from = (origin: string) => app.request(`/api/skills/${skillId}/run`, { method: 'POST', headers: { Origin: origin } })
+    expect((await from('https://example.com')).status).toBe(403)
+    expect((await from('null')).status).toBe(403)
+    expect((await from('http://127.0.0.1:5173')).status).toBe(200)
+    expect((await from('http://localhost:5173')).status).toBe(200)
+  })
+
   it('POST /api/skills/:id/run returns 404 for a skill not in the list', async () => {
     const res = await app.request('/api/skills/no-such-skill/run', { method: 'POST' })
     expect(res.status).toBe(404)

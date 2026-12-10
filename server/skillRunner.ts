@@ -61,7 +61,12 @@ export async function createSkillRunner(opts: SkillRunnerOptions) {
 
       const run: Run = { id: randomUUID(), skillId, status: 'running', startedAt: new Date().toISOString() }
       running.set(skillId, run)
-      await log.save(run)
+      try {
+        await log.save(run)
+      } catch (err) {
+        running.delete(skillId)
+        throw err
+      }
 
       const [program, ...lead] = opts.command
       // dontAsk denies any tool not in allowedTools, whatever the user's default permission mode is.
@@ -86,7 +91,7 @@ export async function createSkillRunner(opts: SkillRunnerOptions) {
   }
 }
 
-type ContentBlock = { type?: string; text?: string; name?: string; input?: { file_path?: unknown }; is_error?: boolean; content?: unknown }
+type ContentBlock = { type?: string; id?: string; tool_use_id?: string; text?: string; name?: string; input?: { file_path?: unknown }; is_error?: boolean; content?: unknown }
 type StreamEvent = {
   type?: string
   message?: { content?: ContentBlock[] }
@@ -101,7 +106,8 @@ const WRITE_TOOLS = new Set(['Write', 'Edit', 'MultiEdit'])
 class Progress {
   lines: string[] = []
   denied = new Set<string>()
-  written = new Map<string, number>() // vault path → number of writes, in first-write order
+  written = new Map<string, number>() // vault path → number of writes that worked, in first-write order
+  private pendingWrites = new Map<string, string>() // tool_use id → vault path, until its result arrives
   result = ''
   isError = false
   private partial = { out: '', err: '' }
@@ -151,9 +157,14 @@ class Progress {
       if (block.type === 'tool_use' && block.name) {
         const file = typeof block.input?.file_path === 'string' ? this.inVault(block.input.file_path) : undefined
         this.add(`→ ${block.name}${file ? ` ${file}` : ''}`)
-        if (file && WRITE_TOOLS.has(block.name) && file.toLowerCase().endsWith('.md')) this.written.set(file, (this.written.get(file) ?? 0) + 1)
+        if (file && block.id && WRITE_TOOLS.has(block.name) && file.toLowerCase().endsWith('.md')) this.pendingWrites.set(block.id, file)
       }
-      if (block.type === 'tool_result' && block.is_error) this.add(`✗ ${typeof block.content === 'string' ? block.content : JSON.stringify(block.content)}`)
+      if (block.type === 'tool_result') {
+        const file = block.tool_use_id ? this.pendingWrites.get(block.tool_use_id) : undefined
+        if (block.tool_use_id) this.pendingWrites.delete(block.tool_use_id)
+        if (block.is_error) this.add(`✗ ${typeof block.content === 'string' ? block.content : JSON.stringify(block.content)}`)
+        else if (file) this.written.set(file, (this.written.get(file) ?? 0) + 1)
+      }
     }
     if (e.type === 'result') {
       this.result = typeof e.result === 'string' ? e.result : ''
@@ -175,16 +186,18 @@ class Progress {
  * during the run, or else the note the run wrote to most.
  */
 async function outputNote(vaultPath: string, progress: Progress, startedAt: number): Promise<string | undefined> {
-  for (const named of namedNotes(progress)) {
+  const modified = async (note: string) => {
     try {
-      if ((await stat(path.join(vaultPath, named))).mtimeMs >= startedAt - 1000) return named
+      return (await stat(path.join(vaultPath, note))).mtimeMs >= startedAt - 1000
     } catch {
-      // Named but not there: not a note the run wrote.
+      return false // not there, so not a note the run wrote
     }
   }
-  let best: string | undefined
-  for (const [file, count] of progress.written) if (!best || count > (progress.written.get(best) ?? 0)) best = file
-  return best
+  for (const named of namedNotes(progress)) if (await modified(named)) return named
+  // Most writes first; the sort is stable, so ties keep first-write order.
+  const byWrites = [...progress.written].sort((a, b) => b[1] - a[1]).map(([file]) => file)
+  for (const file of byWrites) if (await modified(file)) return file
+  return undefined
 }
 
 // Paths ending in .md that the result text names, vault-relative. Names can hold spaces,
