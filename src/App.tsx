@@ -1,0 +1,96 @@
+import { useCallback, useEffect, useState } from 'react'
+import { CalendarClock, FileText, ListTodo, Target } from 'lucide-react'
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { BigThings } from '@/components/BigThings'
+import { CommandMenu } from '@/components/CommandMenu'
+import { RecentRuns } from '@/components/RecentRuns'
+import { SkillPanel } from '@/components/SkillPanel'
+import { StatCard } from '@/components/StatCard'
+import { source } from '@/data/source'
+import type { Effort, Run, Skill, Today } from '@/data/types'
+import { fmtDay, fmtTime } from '@/lib/time'
+
+export default function App() {
+  const [today, setToday] = useState<Today | null>(null)
+  const [skills, setSkills] = useState<Skill[]>([])
+  const [runs, setRuns] = useState<Run[]>([])
+  const [efforts, setEfforts] = useState<Effort[]>([])
+  const [menuOpen, setMenuOpen] = useState(false)
+
+  const refreshRuns = useCallback(() => source.runs().then(setRuns), [])
+
+  useEffect(() => {
+    source.today().then(setToday)
+    source.skills().then(setSkills)
+    source.efforts().then(setEfforts)
+    refreshRuns()
+  }, [refreshRuns])
+
+  // Poll while anything is running.
+  useEffect(() => {
+    if (!runs.some((r) => r.status === 'running')) return
+    const t = setInterval(refreshRuns, 1500)
+    return () => clearInterval(t)
+  }, [runs, refreshRuns])
+
+  const run = async (skill: Skill) => {
+    await source.runSkill(skill.id)
+    refreshRuns()
+  }
+
+  const nextMeeting = today?.meetings.find((m) => new Date(m.start) > new Date())
+  const stale = efforts.filter((e) => e.daysActive30 === 0).length
+
+  return (
+    <div className="min-h-screen">
+      <header className="mx-auto flex max-w-6xl items-center gap-6 px-6 py-5">
+        <span className="text-lg font-semibold tracking-tight">Ideaverse HQ</span>
+        <Tabs defaultValue="today" className="flex-1">
+          <TabsList>
+            <TabsTrigger value="today">Today</TabsTrigger>
+            <TabsTrigger value="skills" disabled>Skills</TabsTrigger>
+            <TabsTrigger value="efforts" disabled>Efforts</TabsTrigger>
+            <TabsTrigger value="terminal" disabled>Terminal</TabsTrigger>
+          </TabsList>
+        </Tabs>
+        <button onClick={() => setMenuOpen(true)} className="rounded-md border px-2 py-1 text-xs text-muted-foreground hover:text-foreground">
+          ⌘K
+        </button>
+        <span className="text-sm text-muted-foreground">{fmtDay(new Date().toISOString())}</span>
+      </header>
+
+      {today && (
+        <main className="mx-auto grid max-w-6xl gap-4 px-6 pb-10">
+          <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <StatCard label="Open commitments" icon={<ListTodo className="size-4" />} value={today.openCommitments} detail={`${today.addedToday} added today`} />
+            <StatCard
+              label="Meetings today"
+              icon={<CalendarClock className="size-4" />}
+              value={today.meetings.length}
+              detail={nextMeeting ? `next: ${nextMeeting.title} at ${fmtTime(nextMeeting.start)}` : 'none left today'}
+              href={today.dailyNoteLink}
+            />
+            <StatCard
+              label="Daily note"
+              icon={<FileText className="size-4" />}
+              value={today.note.coveredThrough ? fmtTime(today.note.coveredThrough) : '—'}
+              detail={today.note.coveredThrough ? `processed · ${today.note.pendingTranscripts} transcripts pending` : 'not processed yet'}
+              href={today.dailyNoteLink}
+            />
+            <StatCard label="Efforts on" icon={<Target className="size-4" />} value={efforts.length} detail={`${stale} untouched in 30 days`} />
+          </section>
+
+          <section className="grid gap-4 lg:grid-cols-3">
+            <div className="grid gap-4 lg:col-span-2">
+              <BigThings items={today.bigThings} noteLink={today.dailyNoteLink} />
+              <RecentRuns runs={runs} skills={skills} />
+            </div>
+            <SkillPanel skills={skills} runs={runs} onRun={run} onOpenMenu={() => setMenuOpen(true)} />
+          </section>
+        </main>
+      )}
+
+      <CommandMenu open={menuOpen} setOpen={setMenuOpen} skills={skills} onRun={run} />
+    </div>
+  )
+}

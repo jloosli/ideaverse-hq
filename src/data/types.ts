@@ -1,0 +1,65 @@
+export type Commitment = {
+  text: string
+  source: string
+}
+
+export type Meeting = {
+  title: string
+  start: string // ISO time
+}
+
+export type NoteStatus = {
+  coveredThrough: string | null // ISO time the daily-note run last covered
+  pendingTranscripts: number
+}
+
+export type SkillMode = 'background' | 'terminal'
+
+export type Skill = {
+  id: string
+  label: string
+  description: string
+  mode: SkillMode
+  pinned: boolean
+}
+
+export type RunStatus = 'running' | 'ok' | 'failed'
+
+export type Run = {
+  id: string
+  skillId: string
+  status: RunStatus
+  startedAt: string
+  endedAt?: string
+  outputLink?: string // obsidian:// link to the note the run wrote
+  tail?: string // last lines of output, kept for failed runs
+}
+
+export type Effort = {
+  name: string
+  rank: number
+  lastTouched: string | null
+  daysActive30: number
+}
+
+export type Today = {
+  date: string
+  openCommitments: number
+  addedToday: number
+  bigThings: Commitment[]
+  meetings: Meeting[]
+  note: NoteStatus
+  dailyNoteLink: string
+}
+
+/**
+ * Everything the screens need. The web app gets it from the local server;
+ * an Obsidian plugin would implement the same interface over the vault API.
+ */
+export interface DataSource {
+  today(): Promise<Today>
+  skills(): Promise<Skill[]>
+  runs(): Promise<Run[]>
+  efforts(): Promise<Effort[]>
+  runSkill(skillId: string): Promise<Run>
+}
