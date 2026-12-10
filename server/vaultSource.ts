@@ -4,7 +4,8 @@ import type { RootContent } from 'mdast'
 import { toString } from 'mdast-util-to-string'
 import type { Commitment, DataSource, Effort, Meeting, NoteStatus, Today } from '../src/data/types'
 import type { Config } from './config'
-import { dailyNotePath, readDailyNotes } from './dailyNotes'
+import { type DailyNote, dailyNotePath, readDailyNotes } from './dailyNotes'
+import { isMissing } from './fs'
 import { addDays, atTime, type Day, localDay, startOfDay } from './dates'
 import { itemText, parseNote, section, type Task, tasks, wikilinkTargets } from './markdown'
 
@@ -18,7 +19,7 @@ function toCommitment(t: Task): Commitment {
   return m ? { text: t.text.slice(0, m.index).trim(), source: m[1].trim() } : { text: t.text, source: '' }
 }
 
-export const obsidianLink = (vaultName: string, file: string) =>
+const obsidianLink = (vaultName: string, file: string) =>
   `obsidian://open?vault=${encodeURIComponent(vaultName)}&file=${encodeURIComponent(file)}`
 
 // "09:00 Standup", "2:30 pm – Review", "09:00-09:30: Planning"
@@ -51,7 +52,7 @@ async function noteStatus(file: string): Promise<NoteStatus> {
   try {
     text = await readFile(file, 'utf8')
   } catch (err) {
-    if ((err as { code?: string }).code === 'ENOENT') return none
+    if (isMissing(err)) return none
     throw err
   }
   try {
@@ -66,7 +67,8 @@ async function noteStatus(file: string): Promise<NoteStatus> {
   }
 }
 
-type EffortNote = { name: string; rank: number; names: string[] }
+// linkKeys: the lower-cased filename and aliases a wikilink can name.
+type EffortNote = { name: string; rank: number; linkKeys: string[] }
 
 const rankOf = (v: unknown) => {
   const n = Number(v)
@@ -84,14 +86,14 @@ async function readEfforts(vaultPath: string, folders: string[]): Promise<Effort
       try {
         files = (await readdir(dir)).filter((f) => f.toLowerCase().endsWith('.md'))
       } catch (err) {
-        if ((err as { code?: string }).code === 'ENOENT') return []
+        if (isMissing(err)) return []
         throw err
       }
       return Promise.all(
         files.map(async (f) => {
           const { data } = parseNote(await readFile(path.join(dir, f), 'utf8'))
           const name = f.slice(0, -'.md'.length)
-          return { name, rank: rankOf(data.rank), names: [name, ...aliasesOf(data.aliases)].map((n) => n.trim().toLowerCase()) }
+          return { name, rank: rankOf(data.rank), linkKeys: [name, ...aliasesOf(data.aliases)].map((n) => n.trim().toLowerCase()) }
         }),
       )
     }),
@@ -105,14 +107,14 @@ export function vaultSource(config: VaultConfig, now: Clock = () => new Date()):
     async today(): Promise<Today> {
       const day = localDay(now())
       const notes = await readDailyNotes(config.vaultPath, config.dailyNotes, (d) => d >= config.commitmentsSince && d <= day)
-      const commitments = (n: (typeof notes)[number]) => tasks(section(n.note.tree, config.headings.commitments))
-      const open = notes.map((n) => commitments(n).filter((t) => t.state === 'open'))
+      const openIn = (n: DailyNote) => tasks(section(n.note.tree, config.headings.commitments)).filter((t) => t.state === 'open')
+      const open = notes.map((n) => ({ day: n.day, tasks: openIn(n) }))
       const todayNote = notes.find((n) => n.day === day)
-      const bigThings = todayNote ? commitments(todayNote).filter((t) => t.state === 'open').map(toCommitment) : []
+      const bigThings = (open.find((o) => o.day === day)?.tasks ?? []).map(toCommitment)
       return {
         date: startOfDay(day),
         noteExists: todayNote !== undefined,
-        openCommitments: open.flat().length,
+        openCommitments: open.reduce((sum, o) => sum + o.tasks.length, 0),
         addedToday: bigThings.length,
         bigThings,
         meetings: todayNote ? meetings(section(todayNote.note.tree, config.headings.meetings), day) : [],
@@ -129,8 +131,8 @@ export function vaultSource(config: VaultConfig, now: Clock = () => new Date()):
       ])
       const links = notes.map((n) => ({ day: n.day, targets: wikilinkTargets(n.note.tree) }))
       return efforts
-        .map(({ name, rank, names }) => {
-          const linking = links.filter((l) => names.some((n) => l.targets.has(n)))
+        .map(({ name, rank, linkKeys }) => {
+          const linking = links.filter((l) => linkKeys.some((k) => l.targets.has(k)))
           const last = linking.at(-1)
           return {
             name,

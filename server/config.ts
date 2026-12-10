@@ -7,10 +7,12 @@ export type SkillConfig = Skill & { prompt: string; allowedTools?: string[] }
 /** The part of a skill the browser sees. Prompts and tool lists stay on the server. */
 export const toPublicSkill = ({ id, label, description, mode, pinned }: SkillConfig): Skill => ({ id, label, description, mode, pinned })
 
+export type DailyNotesConfig = { folder: string; filename: string }
+
 export type Config = {
   vaultPath: string
   vaultName: string
-  dailyNotes: { folder: string; filename: string }
+  dailyNotes: DailyNotesConfig
   headings: { commitments: string; meetings: string }
   effortFolders: string[]
   commitmentsSince: string

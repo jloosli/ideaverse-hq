@@ -1,10 +1,11 @@
 import { readdir, readFile } from 'node:fs/promises'
 import path from 'node:path'
+import type { DailyNotesConfig } from './config'
 import type { Day } from './dates'
+import { isMissing } from './fs'
 import { type Note, parseNote } from './markdown'
 
-export type DailyNotesConfig = { folder: string; filename: string }
-export type DailyNote = { day: Day; path: string; note: Note }
+export type DailyNote = { day: Day; note: Note }
 
 const TOKEN = /YYYY|MM|DD/g
 const TOKEN_PATTERN: Record<string, string> = { YYYY: '(?<y>\\d{4})', MM: '(?<m>\\d{2})', DD: '(?<d>\\d{2})' }
@@ -28,13 +29,13 @@ function dayMatcher(filename: string): (rel: string) => Day | null {
 }
 
 /** Every daily note in the vault whose day passes the filter, oldest first. Read fresh on each call. */
-export async function readDailyNotes(vaultPath: string, cfg: DailyNotesConfig, keep: (day: Day) => boolean = () => true): Promise<DailyNote[]> {
+export async function readDailyNotes(vaultPath: string, cfg: DailyNotesConfig, keep: (day: Day) => boolean): Promise<DailyNote[]> {
   const dir = path.join(vaultPath, cfg.folder)
   let entries: string[]
   try {
     entries = await readdir(dir, { recursive: true })
   } catch (err) {
-    if ((err as { code?: string }).code === 'ENOENT') return []
+    if (isMissing(err)) return []
     throw err
   }
   const dayOf = dayMatcher(cfg.filename)
@@ -46,7 +47,6 @@ export async function readDailyNotes(vaultPath: string, cfg: DailyNotesConfig, k
   return Promise.all(
     found.map(async ({ rel, day }) => ({
       day,
-      path: path.posix.join(cfg.folder, rel),
       note: parseNote(await readFile(path.join(dir, rel), 'utf8')),
     })),
   )

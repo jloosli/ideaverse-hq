@@ -13,10 +13,7 @@ export function addDays(day: Day, n: number): Day {
 }
 
 /** Local midnight at the start of the day, as an ISO time. */
-export function startOfDay(day: Day): string {
-  const [y, m, d] = day.split('-').map(Number)
-  return new Date(y, m - 1, d).toISOString()
-}
+export const startOfDay = (day: Day): string => atTime(day, 0, 0)
 
 /** A local time of day on the date, as an ISO time. */
 export function atTime(day: Day, hours: number, minutes: number): string {
