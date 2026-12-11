@@ -60,32 +60,37 @@ export function todoistBigThings({ token, fetch: fetchFn = (...args) => fetch(..
       ])
       const names = new Map(projects.map((p) => [p.id, p.inbox_project ? 'Inbox' : p.name]))
       const unique = [...new Map(tasks.map((t) => [t.id, t])).values()]
-      return { items: order(unique, localDay(now())).map((t) => toBigThing(t, names, localDay(now()))) }
+      const today = localDay(now())
+      return { items: order(unique, today).map((t) => toBigThing(t, names, today)) }
     } catch (err) {
-      if (err instanceof ReadError) return { error: err.message }
-      throw err
+      // Anything else is a response shaped unlike Todoist's, so the card still shows one message.
+      return { error: err instanceof ReadError ? err.message : UNREACHABLE }
     }
   }
 }
 
 const dueDay = (t: Task) => t.due?.date.slice(0, 10)
 
+/** "overdue", "today", the later date, or undefined when the task has no due date. */
+const dueLabel = (t: Task, today: string) => {
+  const d = dueDay(t)
+  return d === undefined ? undefined : d < today ? 'overdue' : d === today ? 'today' : d
+}
+
+const RANK: Record<string, number> = { overdue: 0, today: 1, none: 2 }
+
 // Overdue first, oldest due first; then today; then no due date; then later dates, soonest first.
 function order(tasks: Task[], today: string): Task[] {
-  const rank = (t: Task) => {
-    const d = dueDay(t)
-    return d === undefined ? 2 : d < today ? 0 : d === today ? 1 : 3
-  }
   return tasks
-    .map((t, i) => ({ t, i, rank: rank(t), day: dueDay(t) ?? '' }))
+    .map((t, i) => ({ t, i, rank: RANK[dueLabel(t, today) ?? 'none'] ?? 3, day: dueDay(t) ?? '' }))
     .sort((a, b) => a.rank - b.rank || a.day.localeCompare(b.day) || a.i - b.i)
     .map((x) => x.t)
 }
 
 function toBigThing(t: Task, projects: Map<string, string>, today: string): BigThing {
   const item: BigThing = { name: t.content, link: `https://app.todoist.com/app/task/${encodeURIComponent(t.id)}`, project: projects.get(t.project_id) ?? '' }
-  const d = dueDay(t)
-  if (d !== undefined) item.due = d < today ? 'overdue' : d === today ? 'today' : d
+  const due = dueLabel(t, today)
+  if (due) item.due = due
   const source = firstLink(t.description ?? '')
   if (source) item.source = source
   return item

@@ -1,6 +1,6 @@
 import type { BigThings, DataSource, Skill } from '../src/data/types'
 import { type SkillConfig, setPinned, toPublicSkill } from './config'
-import type { VaultToday } from './vaultSource'
+import type { VaultSource } from './vaultSource'
 
 /** config.local.json, which pinning rewrites. */
 export type ConfigFile = { read(): Promise<string>; write(text: string): Promise<void> }
@@ -19,7 +19,7 @@ type Options = {
 
 // Skills come from the vault, pins from config and Big Things from Todoist. Prompts and tool lists stay on the server.
 export function configuredSource(
-  base: { today(): Promise<VaultToday> } & Pick<DataSource, 'efforts'>,
+  base: VaultSource,
   { skills, pinned, runner, bigThings, configFile }: Options,
 ): DataSource {
   const pins = new Set(pinned)

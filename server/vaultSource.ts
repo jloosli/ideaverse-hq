@@ -14,6 +14,7 @@ export type VaultConfig = Omit<Config, 'skillsFolder' | 'pinnedSkills'>
 export type Clock = () => Date
 /** Today as the vault knows it. Big Things come from Todoist. */
 export type VaultToday = Omit<Today, 'bigThings'>
+export type VaultSource = { today(): Promise<VaultToday> } & Pick<DataSource, 'efforts'>
 
 // "09:00 Standup", "2:30 pm – Review", "09:00-09:30: Planning"
 const TIMED = /^(\d{1,2}):(\d{2})\s*([ap]\.?m\.?)?(?:\s*[-–—]\s*(\d{1,2}):\d{2}\s*([ap]\.?m\.?)?)?(?:\s*[-–—:|]\s*|\s+)(.+)$/i
@@ -119,7 +120,7 @@ async function readEfforts(vaultPath: string, folders: string[]): Promise<Effort
 }
 
 /** Today and Efforts, read from the vault on every call. */
-export function vaultSource(config: VaultConfig, now: Clock = () => new Date()): { today(): Promise<VaultToday> } & Pick<DataSource, 'efforts'> {
+export function vaultSource(config: VaultConfig, now: Clock = () => new Date()): VaultSource {
   return {
     async today(): Promise<VaultToday> {
       const day = localDay(now())

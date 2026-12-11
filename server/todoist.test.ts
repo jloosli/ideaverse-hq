@@ -126,6 +126,10 @@ describe('Big Things Today from Todoist', () => {
       expect(await read(failing(() => Promise.reject(new DOMException('timed out', 'TimeoutError'))))).toEqual({ error: 'Todoist unreachable' })
     })
 
+    it('says Todoist is unreachable when a response is not shaped like Todoist\'s', async () => {
+      expect(await read(failing(async () => json({ results: [{ id: '1', content: 'x', project_id: 'p', due: {} }], next_cursor: null })))).toEqual({ error: 'Todoist unreachable' })
+    })
+
     it('gives each call a timeout', async () => {
       const signals: (AbortSignal | null | undefined)[] = []
       const fetchFn = (async (_: unknown, init?: RequestInit) => {
