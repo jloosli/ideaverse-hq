@@ -1,5 +1,3 @@
-## Big Things Today
-
-- [ ] Not a daily note
+## Notes
 
 [[Quiet Effort]]

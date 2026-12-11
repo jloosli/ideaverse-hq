@@ -40,9 +40,8 @@ export type Config = {
   vaultPath: string
   vaultName: string
   dailyNotes: DailyNotesConfig
-  headings: { commitments: string; meetings: string }
+  headings: { meetings: string }
   effortFolders: string[]
-  commitmentsSince: string
   noteStatusFile: string
   /** The vault folder that holds one folder per skill, each with a SKILL.md. */
   skillsFolder: string
@@ -117,16 +116,6 @@ function patterns(v: unknown, key: string): string[] {
   return strs(v, key)
 }
 
-function isoDate(v: unknown, key: string): string {
-  const s = str(v, key)
-  // Date.parse rolls 2026-02-30 over to March 2, so round-trip the string to reject impossible dates.
-  const parsed = new Date(`${s}T00:00:00Z`)
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(s) || Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== s) {
-    fail(key, 'must be a date like 2026-01-31')
-  }
-  return s
-}
-
 function parse(raw: unknown): Omit<Config, 'vaultPath'> {
   const o = obj(raw, '(top level)')
   const daily = obj(o.dailyNotes, 'dailyNotes')
@@ -135,9 +124,8 @@ function parse(raw: unknown): Omit<Config, 'vaultPath'> {
   return {
     vaultName: str(o.vaultName, 'vaultName'),
     dailyNotes: { folder: str(daily.folder, 'dailyNotes.folder'), filename: patterns(daily.filename, 'dailyNotes.filename') },
-    headings: { commitments: str(headings.commitments, 'headings.commitments'), meetings: str(headings.meetings, 'headings.meetings') },
+    headings: { meetings: str(headings.meetings, 'headings.meetings') },
     effortFolders: strs(o.effortFolders, 'effortFolders'),
-    commitmentsSince: isoDate(o.commitmentsSince, 'commitmentsSince'),
     noteStatusFile: str(o.noteStatusFile, 'noteStatusFile'),
     skillsFolder: str(o.skillsFolder, 'skillsFolder'),
     pinnedSkills: o.pinnedSkills === undefined ? [] : strs(o.pinnedSkills, 'pinnedSkills'),

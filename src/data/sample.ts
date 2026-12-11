@@ -11,8 +11,6 @@ const iso = (h: number, m = 0) => {
 const today: Today = {
   date: new Date().toISOString(),
   noteExists: true,
-  openCommitments: 23,
-  addedToday: 4,
   bigThings: {
     items: [
       { name: 'Review the vendor contract renewal', link: 'https://app.todoist.com/app/task/1', project: 'Work', due: 'overdue', source: { label: 'Email', url: 'https://example.com/email' } },
@@ -21,6 +19,7 @@ const today: Today = {
       { name: 'Reply to the hiring panel feedback', link: 'https://app.todoist.com/app/task/4', project: 'Hiring' },
     ],
   },
+  inbox: { total: 34, fromAgent: 6, staleAgent: 1 },
   meetings: [
     { title: 'Standup', start: iso(9) },
     { title: 'Planning sync', start: iso(10, 30) },

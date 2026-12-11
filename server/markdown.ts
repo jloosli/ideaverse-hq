@@ -35,32 +35,6 @@ export function section(tree: Root, heading: string): RootContent[] {
   return out
 }
 
-export type TaskState = 'open' | 'done' | 'dropped'
-export type Task = { state: TaskState; text: string }
-
-/** Every task list item in the blocks, nested ones included. */
-export function tasks(nodes: RootContent[]): Task[] {
-  const out: Task[] = []
-  const visit = (n: Nodes) => {
-    if (n.type === 'listItem') {
-      const t = task(n)
-      if (t) out.push(t)
-    }
-    if ('children' in n) n.children.forEach(visit)
-  }
-  nodes.forEach(visit)
-  return out
-}
-
-function task(item: ListItem): Task | null {
-  const text = itemText(item)
-  if (item.checked === true) return { state: 'done', text }
-  if (item.checked === false) return { state: 'open', text }
-  // GFM only knows [ ] and [x]; Obsidian's dropped marker [-] stays in the item's text.
-  const m = /^\[-\]\s+([\s\S]*)$/.exec(text)
-  return m ? { state: 'dropped', text: m[1] } : null
-}
-
 const WIKILINK = /\[\[([^[\]\n]+?)\]\]/g
 // Blocks whose inline content can hold a wikilink. Code blocks are not among them.
 const INLINE_BLOCKS = new Set(['paragraph', 'heading', 'tableCell'])

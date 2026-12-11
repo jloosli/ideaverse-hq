@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { todoistBigThings } from './todoist'
+import { todoistBigThings, todoistInbox } from './todoist'
 
 process.env.TZ = 'America/Denver'
 
@@ -151,5 +151,73 @@ describe('Big Things Today from Todoist', () => {
       expect(signals).toHaveLength(2)
       expect(signals.every((s) => s instanceof AbortSignal)).toBe(true)
     })
+  })
+})
+
+describe('Inbox counts from Todoist', () => {
+  const HOUR = 3600_000
+  const addedAgo = (hours: number) => new Date(SUNDAY_NIGHT.getTime() - hours * HOUR).toISOString()
+
+  /** A fake Todoist that answers each filter query from its own list of tasks. */
+  function byQuery(answers: Record<string, unknown[]>) {
+    const queries: (string | null)[] = []
+    const fetchFn = (async (input: string | URL | Request, init?: RequestInit) => {
+      const url = new URL(String(input))
+      const query = url.searchParams.get('query')
+      queries.push(query)
+      expect(new Headers(init?.headers).get('Authorization')).toBe('Bearer secret')
+      expect(init?.signal).toBeInstanceOf(AbortSignal)
+      if (url.pathname !== '/api/v1/tasks/filter' || !query || !(query in answers)) return json({}, 404)
+      return json({ results: answers[query], next_cursor: null })
+    }) as typeof fetch
+    return { fetchFn, queries }
+  }
+
+  const readInbox = (fetchFn: typeof fetch, token: string | null = 'secret') =>
+    todoistInbox({ token: async () => token, fetch: fetchFn, now: () => SUNDAY_NIGHT })()
+
+  it('counts the Inbox, the agent captures in it, and those older than 72 hours', async () => {
+    const { fetchFn, queries } = byQuery({
+      '#Inbox': [task('1'), task('2'), task('3'), task('4')],
+      '#Inbox & @agent': [
+        task('2', { added_at: addedAgo(1) }),
+        task('3', { added_at: addedAgo(72.5) }),
+        task('4', { added_at: addedAgo(24 * 10) }),
+      ],
+    })
+    expect(await readInbox(fetchFn)).toEqual({ total: 4, fromAgent: 3, staleAgent: 2 })
+    expect(queries.sort()).toEqual(['#Inbox', '#Inbox & @agent'])
+  })
+
+  it('does not count an agent capture added exactly 72 hours ago as stale', async () => {
+    const { fetchFn } = byQuery({ '#Inbox': [task('1')], '#Inbox & @agent': [task('1', { added_at: addedAgo(72) })] })
+    expect(await readInbox(fetchFn)).toEqual({ total: 1, fromAgent: 1, staleAgent: 0 })
+  })
+
+  it('follows next_cursor and counts a task once when two pages repeat it', async () => {
+    const pages: Record<string, Page> = {
+      '': { results: [task('1'), task('2')], next_cursor: 'c1' },
+      c1: { results: [task('2'), task('3')], next_cursor: null },
+    }
+    const fetchFn = (async (input: string | URL | Request) => {
+      const url = new URL(String(input))
+      if (url.searchParams.get('query') === '#Inbox') return json(pages[url.searchParams.get('cursor') ?? ''])
+      return json({ results: [], next_cursor: null })
+    }) as typeof fetch
+    expect(await readInbox(fetchFn)).toEqual({ total: 3, fromAgent: 0, staleAgent: 0 })
+  })
+
+  it('gives the same messages as Big Things Today when the read fails', async () => {
+    const { fetchFn, queries } = byQuery({})
+    expect(await readInbox(fetchFn, null)).toEqual({ error: 'No Todoist token on this Mac' })
+    expect(queries).toEqual([])
+    expect(await readInbox((async () => json({}, 401)) as typeof fetch)).toEqual({ error: 'Todoist rejected the token' })
+    expect(await readInbox((() => Promise.reject(new TypeError('fetch failed'))) as typeof fetch)).toEqual({ error: 'Todoist unreachable' })
+    expect(await readInbox((async () => json({ results: 'nope', next_cursor: null })) as typeof fetch)).toEqual({ error: 'Todoist unreachable' })
+  })
+
+  it('says Todoist is unreachable when an agent capture has no readable added_at', async () => {
+    const { fetchFn } = byQuery({ '#Inbox': [task('1')], '#Inbox & @agent': [task('1', { added_at: 'whenever' })] })
+    expect(await readInbox(fetchFn)).toEqual({ error: 'Todoist unreachable' })
   })
 })
