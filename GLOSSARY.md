@@ -10,18 +10,11 @@ The note for one day, named for its date.
 **Archived daily note**:
 A daily note from an earlier month, filed under `YYYY/MM/` inside the daily-note folder.
 
-**Commitment**:
-An open task under the commitments heading of a daily note. Counted in Open commitments.
-_Avoid_: task
+**Big Things Today**:
+The Todoist tasks that are p1, due today or overdue. Shown on the Today screen. Each one is a Big Thing.
 
-**Big Thing**:
-A Todoist task that is p1, due today or overdue. Listed under Big Things Today.
-
-**Source**:
-Where a Big Thing came from: the first link in its Todoist description.
-
-**Due**:
-When a Big Thing is due: "overdue", "today" or a later date.
+**Agent capture**:
+A task a skill added to the Todoist Inbox, labelled `@agent`. It stops being one when it moves out of the Inbox. One added more than 72 hours ago is stale, and counted in Stale agent tasks.
 
 **Meeting**:
 An entry under the daily note's `## Log`.

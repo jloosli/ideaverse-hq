@@ -4,16 +4,16 @@ import type { ListItem, RootContent } from 'mdast'
 import { toString } from 'mdast-util-to-string'
 import type { DataSource, Effort, Meeting, NoteStatus, Today } from '../src/data/types'
 import type { Config } from './config'
-import { type DailyNote, dailyNotePath, readDailyNotes } from './dailyNotes'
+import { dailyNotePath, readDailyNotes } from './dailyNotes'
 import { isMissing } from './fs'
 import { obsidianLink } from './obsidian'
 import { addDays, atTime, type Day, localDay, startOfDay } from './dates'
-import { itemText, parseNote, section, tasks, wikilinkTargets } from './markdown'
+import { itemText, parseNote, section, wikilinkTargets } from './markdown'
 
 export type VaultConfig = Omit<Config, 'skillsFolder' | 'pinnedSkills'>
 export type Clock = () => Date
-/** Today as the vault knows it. Big Things come from Todoist. */
-export type VaultToday = Omit<Today, 'bigThings'>
+/** Today as the vault knows it. Big Things and the Inbox counts come from Todoist. */
+export type VaultToday = Omit<Today, 'bigThings' | 'inbox'>
 export type VaultSource = { today(): Promise<VaultToday> } & Pick<DataSource, 'efforts'>
 
 // "09:00 Standup", "2:30 pm – Review", "09:00-09:30: Planning"
@@ -124,17 +124,10 @@ export function vaultSource(config: VaultConfig, now: Clock = () => new Date()):
   return {
     async today(): Promise<VaultToday> {
       const day = localDay(now())
-      // Every note on or after the cutoff counts toward open commitments, future-dated ones too. Today's note is read even when the cutoff is later.
-      const notes = await readDailyNotes(config.vaultPath, config.dailyNotes, (d) => d >= config.commitmentsSince || d === day)
-      const openIn = (n: DailyNote) => tasks(section(n.note.tree, config.headings.commitments)).filter((t) => t.state === 'open')
-      const open = notes.map((n) => ({ day: n.day, tasks: openIn(n) }))
-      const counted = open.filter((o) => o.day >= config.commitmentsSince)
-      const todayNote = notes.find((n) => n.day === day)
+      const [todayNote] = await readDailyNotes(config.vaultPath, config.dailyNotes, (d) => d === day)
       return {
         date: startOfDay(day),
         noteExists: todayNote !== undefined,
-        openCommitments: counted.reduce((sum, o) => sum + o.tasks.length, 0),
-        addedToday: open.find((o) => o.day === day)?.tasks.length ?? 0,
         meetings: todayNote ? meetings(section(todayNote.note.tree, config.headings.meetings), day) : [],
         note: await noteStatus(path.join(config.vaultPath, config.noteStatusFile)),
         dailyNoteLink: obsidianLink(config.vaultName, dailyNotePath(config.dailyNotes, day)),

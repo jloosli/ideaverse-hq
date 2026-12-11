@@ -8,13 +8,11 @@
     ]
   },
   "headings": {
-    "commitments": "## Big Things Today",
     "meetings": "## Log"
   },
   "effortFolders": [
     "Efforts/Active"
   ],
-  "commitmentsSince": "2026-01-01",
   "noteStatusFile": ".claude/state/daily-note.json",
   "skillsFolder": ".claude/skills",
   "pinnedSkills": [

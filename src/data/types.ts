@@ -10,6 +10,9 @@ export type BigThing = {
 /** The Big Things Today card: the tasks, or the one message to show when Todoist can't be read. */
 export type BigThings = { items: BigThing[] } | { error: string }
 
+/** The Inbox cards: tasks in the Todoist Inbox, the agent captures among them, and the captures older than 72 hours. */
+export type InboxCounts = { total: number; fromAgent: number; staleAgent: number } | { error: string }
+
 export type Meeting = {
   title: string
   start?: string // ISO time, when the meeting entry gives one
@@ -65,9 +68,8 @@ export type Effort = {
 export type Today = {
   date: string
   noteExists: boolean // false until today's daily note has been written
-  openCommitments: number
-  addedToday: number
   bigThings: BigThings
+  inbox: InboxCounts
   meetings: Meeting[]
   note: NoteStatus
   dailyNoteLink: string

@@ -8,9 +8,11 @@ type Props = {
   value: ReactNode
   detail: ReactNode
   href?: string
+  /** Shows the value in the warning colour. */
+  warn?: boolean
 }
 
-export function StatCard({ label, icon, value, detail, href }: Props) {
+export function StatCard({ label, icon, value, detail, href, warn }: Props) {
   return (
     <Card className="gap-4 p-5">
       <div className="flex h-7 items-center justify-between text-sm text-muted-foreground">
@@ -24,7 +26,7 @@ export function StatCard({ label, icon, value, detail, href }: Props) {
           </a>
         )}
       </div>
-      <div className="text-4xl font-medium tracking-tight">{value}</div>
+      <div className={`text-4xl font-medium tracking-tight ${warn ? 'text-destructive' : ''}`}>{value}</div>
       <div className="text-sm text-muted-foreground">{detail}</div>
     </Card>
   )

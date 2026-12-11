@@ -22,12 +22,7 @@ describe('loadConfig', () => {
 
   it('names a key with the wrong type', () => {
     expect(() => load({ ...example, effortFolders: 'Efforts' })).toThrow(/effortFolders/)
-    expect(() => load({ ...example, headings: { ...example.headings, commitments: 3 } })).toThrow(/headings\.commitments/)
-  })
-
-  it('rejects a commitmentsSince that is not an ISO date', () => {
-    expect(() => load({ ...example, commitmentsSince: 'last week' })).toThrow(/commitmentsSince/)
-    expect(() => load({ ...example, commitmentsSince: '2026-02-30' })).toThrow(/commitmentsSince/)
+    expect(() => load({ ...example, headings: { ...example.headings, meetings: 3 } })).toThrow(/headings\.meetings/)
   })
 
   it('treats a missing pinnedSkills as none pinned', () => {

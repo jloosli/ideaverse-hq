@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process'
-import type { BigThing, BigThings } from '../src/data/types'
+import type { BigThing, BigThings, InboxCounts } from '../src/data/types'
 import { localDay } from './dates'
 
 const API = 'https://api.todoist.com/api/v1'
@@ -9,7 +9,7 @@ const NO_TOKEN = 'No Todoist token on this Mac'
 const REJECTED = 'Todoist rejected the token'
 const UNREACHABLE = 'Todoist unreachable'
 
-type Task = { id: string; content: string; description?: string; project_id: string; due?: { date: string } | null }
+type Task = { id: string; content: string; description?: string; project_id: string; due?: { date: string } | null; added_at?: string }
 type Project = { id: string; name: string; inbox_project?: boolean }
 type Page<T> = { results: T[]; next_cursor: string | null }
 
@@ -23,10 +23,9 @@ type Options = {
   now?: () => Date
 }
 
-/** Reads Big Things Today from Todoist on every call. Never throws: a failed read resolves to the card's message. */
-export function todoistBigThings({ token, fetch: fetchFn = (...args) => fetch(...args), now = () => new Date() }: Options): () => Promise<BigThings> {
-  // Every page of a list endpoint, each request with its own timeout.
-  const all = async <T>(path: string, params: Record<string, string>, auth: string): Promise<T[]> => {
+// Every page of a list endpoint, each request with its own timeout.
+function pager(fetchFn: typeof fetch, auth: string) {
+  return async <T>(path: string, params: Record<string, string> = {}): Promise<T[]> => {
     const out: T[] = []
     let cursor: string | null = null
     do {
@@ -49,24 +48,51 @@ export function todoistBigThings({ token, fetch: fetchFn = (...args) => fetch(..
     } while (cursor)
     return out
   }
+}
 
+type Pager = ReturnType<typeof pager>
+
+/** Runs a read with the token, on every call. Never throws: a failed read resolves to the message the card shows. */
+function reader<T>({ token, fetch: fetchFn = (...args) => fetch(...args), now = () => new Date() }: Options, read: (all: Pager, now: Date) => Promise<T>): () => Promise<T | { error: string }> {
   return async () => {
     const auth = await token()
     if (!auth) return { error: NO_TOKEN }
     try {
-      const [tasks, projects] = await Promise.all([
-        all<Task>('/tasks/filter', { query: 'p1 | today | overdue' }, auth),
-        all<Project>('/projects', {}, auth),
-      ])
-      const names = new Map(projects.map((p) => [p.id, p.inbox_project ? 'Inbox' : p.name]))
-      const unique = [...new Map(tasks.map((t) => [t.id, t])).values()]
-      const today = localDay(now())
-      return { items: order(unique, today).map((t) => toBigThing(t, names, today)) }
+      return await read(pager(fetchFn, auth), now())
     } catch (err) {
       // Anything else is a response shaped unlike Todoist's, so the card still shows one message.
       return { error: err instanceof ReadError ? err.message : UNREACHABLE }
     }
   }
+}
+
+const unique = <T extends { id: string }>(tasks: T[]): T[] => [...new Map(tasks.map((t) => [t.id, t])).values()]
+
+/** Reads Big Things Today from Todoist on every call. */
+export function todoistBigThings(options: Options): () => Promise<BigThings> {
+  return reader(options, async (all, now) => {
+    const [tasks, projects] = await Promise.all([all<Task>('/tasks/filter', { query: 'p1 | today | overdue' }), all<Project>('/projects')])
+    const names = new Map(projects.map((p) => [p.id, p.inbox_project ? 'Inbox' : p.name]))
+    const today = localDay(now)
+    return { items: order(unique(tasks), today).map((t) => toBigThing(t, names, today)) }
+  })
+}
+
+const STALE_MS = 72 * 3600_000
+
+/**
+ * Counts the Inbox from Todoist on every call: every task in it, the agent captures (labelled @agent),
+ * and the agent captures added more than 72 hours ago. Moving a task out of the Inbox triages it.
+ */
+export function todoistInbox(options: Options): () => Promise<InboxCounts> {
+  return reader(options, async (all, now) => {
+    const [inbox, agent] = await Promise.all([all<Task>('/tasks/filter', { query: '#Inbox' }), all<Task>('/tasks/filter', { query: '#Inbox & @agent' })])
+    const captures = unique(agent)
+    const cutoff = now.getTime() - STALE_MS
+    const added = captures.map((t) => Date.parse(t.added_at ?? ''))
+    if (added.some(Number.isNaN)) throw new ReadError(UNREACHABLE)
+    return { total: unique(inbox).length, fromAgent: captures.length, staleAgent: added.filter((at) => at < cutoff).length }
+  })
 }
 
 const dueDay = (t: Task) => t.due?.date.slice(0, 10)

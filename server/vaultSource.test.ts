@@ -11,9 +11,8 @@ const config: VaultConfig = {
   vaultPath: fileURLToPath(new URL('./fixtures/vault', import.meta.url)),
   vaultName: 'Test Vault',
   dailyNotes: { folder: 'Calendar', filename: ['YYYY-MM-DD.md', 'YYYY/MM/YYYY-MM-DD.md'] },
-  headings: { commitments: '## Big Things Today', meetings: '## Log' },
+  headings: { meetings: '## Log' },
   effortFolders: ['Efforts/Active'],
-  commitmentsSince: '2026-03-01',
   noteStatusFile: '.claude/state/daily-note.json',
 }
 
@@ -22,19 +21,13 @@ const SUNDAY_NIGHT = new Date('2026-03-16T04:30:00Z')
 
 const get = async (path: string, now = SUNDAY_NIGHT, cfg = config) => {
   const source = vaultSource(cfg, () => now)
-  const app = createApp({ ...source, today: async () => ({ ...(await source.today()), bigThings: { items: [] } }), skills: async () => [], runs: async () => [], runSkill: async () => { throw new Error('unused') }, pinSkill: async () => { throw new Error('unused') } })
+  const app = createApp({ ...source, today: async () => ({ ...(await source.today()), bigThings: { items: [] }, inbox: { total: 0, fromAgent: 0, staleAgent: 0 } }), skills: async () => [], runs: async () => [], runSkill: async () => { throw new Error('unused') }, pinSkill: async () => { throw new Error('unused') } })
   const res = await app.request(path)
   expect(res.status).toBe(200)
   return res.json()
 }
 
 describe('GET /api/today from the vault', () => {
-  it('counts open commitments in daily notes on or after the cutoff, and those added today', async () => {
-    const today = (await get('/api/today')) as Today
-    expect(today.openCommitments).toBe(5)
-    expect(today.addedToday).toBe(3)
-  })
-
   it('takes today in local time: the Denver evening still reads Sunday\'s note', async () => {
     const today = (await get('/api/today')) as Today
     expect(today.noteExists).toBe(true)
@@ -63,12 +56,10 @@ describe('GET /api/today from the vault', () => {
     expect(today.dailyNoteLink).toBe('obsidian://open?vault=Test%20Vault&file=Calendar%2F2026-03-15.md')
   })
 
-  it('says when today\'s note does not exist yet, and still counts earlier commitments', async () => {
+  it('says when today\'s note does not exist yet', async () => {
     const today = (await get('/api/today', new Date('2026-03-16T18:00:00Z'))) as Today
     expect(today.noteExists).toBe(false)
     expect(today.meetings).toEqual([])
-    expect(today.addedToday).toBe(0)
-    expect(today.openCommitments).toBe(5)
   })
 
   it('never runs JavaScript frontmatter', async () => {
@@ -79,16 +70,8 @@ describe('GET /api/today from the vault', () => {
 
   it('reads daily notes whose filename pattern repeats a token', async () => {
     const today = (await get('/api/today', SUNDAY_NIGHT, { ...config, dailyNotes: { folder: 'ByYear', filename: ['YYYY/YYYY-MM-DD.md'] } })) as Today
-    expect(today.addedToday).toBe(1)
+    expect(today.meetings).toEqual([{ title: 'Filed by year' }])
     expect(today.dailyNoteLink).toBe('obsidian://open?vault=Test%20Vault&file=ByYear%2F2026%2F2026-03-15.md')
-  })
-
-  it('still reads today\'s note when the cutoff is later than today', async () => {
-    const today = (await get('/api/today', SUNDAY_NIGHT, { ...config, commitmentsSince: '2026-04-01' })) as Today
-    expect(today.noteExists).toBe(true)
-    expect(today.addedToday).toBe(3)
-    expect(today.meetings).toHaveLength(6)
-    expect(today.openCommitments).toBe(0)
   })
 
   it('treats a missing state file as not processed', async () => {

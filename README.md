@@ -83,17 +83,15 @@ The server checks both at startup and exits with a message if one is wrong. It s
 
 - `VAULT_PATH` is not set.
 - `config.local.json` is missing, can't be read, or isn't valid JSON.
-- A key is missing or has the wrong type. The message names the key, e.g. `headings.commitments`.
-- `commitmentsSince` is not a date like `2026-01-31`.
+- A key is missing or has the wrong type. The message names the key, e.g. `headings.meetings`.
 - It still has a `skills` list. Move each skill's settings into its `SKILL.md`.
 
 | Key | What it is |
 | --- | --- |
 | `vaultName` | The vault's name in Obsidian, for `obsidian://` links |
 | `dailyNotes.folder`, `dailyNotes.filename` | Where daily notes live, and their filename pattern or a list of patterns under that folder, e.g. `Calendar` and `["YYYY-MM-DD.md", "YYYY/MM/YYYY-MM-DD.md"]`. A note matching any pattern counts; the first pattern names today's note. |
-| `headings.commitments`, `headings.meetings` | The headings that hold the day's commitments and the meeting summaries |
+| `headings.meetings` | The heading that holds the meeting summaries |
 | `effortFolders` | Folders that hold active efforts |
-| `commitmentsSince` | ISO date. Open commitments before it are ignored |
 | `noteStatusFile` | Path in the vault to the daily-note skill's state file |
 | `skillsFolder` | The vault folder with one folder per skill, each holding a `SKILL.md` |
 | `pinnedSkills` | Ids of the skills pinned to the Today screen. The Pin button on the Skills tab rewrites this list. Optional |
@@ -159,14 +157,13 @@ Try it with `npm run skill -- <id>` under launchd's environment: `env -i HOME="$
 
 The server re-reads the vault on every request. "Today" is the local date on the machine running the server.
 
-- **Open commitments**: open tasks under `headings.commitments` in every daily note dated on or after `commitmentsSince`. `- [x]` (done) and `- [-]` (dropped) are closed.
 - **Meetings today**: one per subheading under `headings.meetings`, or one per list item when there are none. When an item starts with bold text (`**9:00am — Standup** | Attendees: …`), only the bold part is read. A leading time (`09:00 Standup`, `2:30 pm – Review`) becomes the start time. When today's note doesn't exist yet the card shows "not processed yet".
 - **Daily note**: `coveredThrough` and the number of `pendingTranscripts` from `noteStatusFile`. A missing file reads as not processed.
 - **Efforts**: every note directly inside `effortFolders`. `rank` comes from frontmatter. A daily note touches an effort when it has a `[[wikilink]]` to the effort's filename or one of its `aliases`; links in code don't count.
 
-## Big Things Today from Todoist
+## Todoist
 
-The Big Things Today card lists the Todoist tasks that are p1, due today or overdue. HQ asks Todoist on every page load, with no cache.
+The Big Things Today card and the Inbox cards read Todoist. HQ asks Todoist on every page load, with no cache. Tasks come from the vault's skills and from you; HQ doesn't read tasks in daily notes.
 
 The server reads the API token from the macOS Keychain, not from `.env`. Copy the token from Todoist's Settings → Integrations → Developer, then add it:
 
@@ -176,9 +173,20 @@ security add-generic-password -s todoist-api-token -a "$USER" -w
 
 `security` prompts for the token, so it stays out of your shell history. To replace it, add `-U`.
 
-Each item shows the task (linked to Todoist), its project, when it's due ("overdue", "today" or the date) and its source: the first link in the task's description, labelled with its link text. Overdue tasks come first, oldest first, then today's, then p1 tasks with no due date, then p1 tasks due later.
+### Big Things Today
 
-When the read fails, the card shows one message instead of the list:
+The card lists the Todoist tasks that are p1, due today or overdue. Each item shows the task (linked to Todoist), its project, when it's due ("overdue", "today" or the date) and its source: the first link in the task's description, labelled with its link text. Overdue tasks come first, oldest first, then today's, then p1 tasks with no due date, then p1 tasks due later.
+
+### Inbox
+
+Two cards count the Todoist Inbox:
+
+- **Inbox**: tasks matching `#Inbox`, with "N from agent" underneath: tasks matching `#Inbox & @agent`. It turns red at 30 or more.
+- **Stale agent tasks**: tasks matching `#Inbox & @agent` added more than 72 hours ago. It turns red at 1 or more. Moving a task out of the Inbox triages it, so a task that keeps its `@agent` label after that doesn't count.
+
+### When a read fails
+
+Big Things Today shows one message instead of the list. The Inbox cards show "—" and the same message:
 
 - **No Todoist token on this Mac**: the Keychain item is missing.
 - **Todoist rejected the token**: Todoist answered 401. Replace the token.
