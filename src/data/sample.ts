@@ -13,12 +13,14 @@ const today: Today = {
   noteExists: true,
   openCommitments: 23,
   addedToday: 4,
-  bigThings: [
-    { text: 'Send the Q1 plan draft to the team', source: 'Planning sync', due: '6/24' },
-    { text: 'Review the vendor contract renewal', source: 'Email' },
-    { text: 'Pick a date for the offsite', source: 'Team chat' },
-    { text: 'Reply to the hiring panel feedback', source: '1:1' },
-  ],
+  bigThings: {
+    items: [
+      { name: 'Review the vendor contract renewal', link: 'https://app.todoist.com/app/task/1', project: 'Work', due: 'overdue', source: { label: 'Email', url: 'https://example.com/email' } },
+      { name: 'Send the Q1 plan draft to the team', link: 'https://app.todoist.com/app/task/2', project: 'Work', due: 'today', source: { label: 'Planning sync', url: 'https://example.com/planning' } },
+      { name: 'Pick a date for the offsite', link: 'https://app.todoist.com/app/task/3', project: 'Inbox', due: 'today' },
+      { name: 'Reply to the hiring panel feedback', link: 'https://app.todoist.com/app/task/4', project: 'Hiring' },
+    ],
+  },
   meetings: [
     { title: 'Standup', start: iso(9) },
     { title: 'Planning sync', start: iso(10, 30) },

@@ -2,27 +2,19 @@ import { readdir, readFile } from 'node:fs/promises'
 import path from 'node:path'
 import type { ListItem, RootContent } from 'mdast'
 import { toString } from 'mdast-util-to-string'
-import type { Commitment, DataSource, Effort, Meeting, NoteStatus, Today } from '../src/data/types'
+import type { DataSource, Effort, Meeting, NoteStatus, Today } from '../src/data/types'
 import type { Config } from './config'
 import { type DailyNote, dailyNotePath, readDailyNotes } from './dailyNotes'
 import { isMissing } from './fs'
 import { obsidianLink } from './obsidian'
 import { addDays, atTime, type Day, localDay, startOfDay } from './dates'
-import { itemText, parseNote, section, type Task, tasks, wikilinkTargets } from './markdown'
+import { itemText, parseNote, section, tasks, wikilinkTargets } from './markdown'
 
 export type VaultConfig = Omit<Config, 'skillsFolder' | 'pinnedSkills'>
 export type Clock = () => Date
-
-// "(from: Weekly Standup)" or "(from: Weekly Standup, due: 6/24)"; the due date is kept as written.
-const FROM = /\s*\(from:\s*([^()]*?)(?:,\s*due:\s*([^()]*))?\)\s*$/
-
-function toCommitment(t: Task): Commitment {
-  const m = FROM.exec(t.text)
-  if (!m) return { text: t.text, source: '' }
-  const c: Commitment = { text: t.text.slice(0, m.index).trim(), source: m[1].trim() }
-  if (m[2]?.trim()) c.due = m[2].trim()
-  return c
-}
+/** Today as the vault knows it. Big Things come from Todoist. */
+export type VaultToday = Omit<Today, 'bigThings'>
+export type VaultSource = { today(): Promise<VaultToday> } & Pick<DataSource, 'efforts'>
 
 // "09:00 Standup", "2:30 pm – Review", "09:00-09:30: Planning"
 const TIMED = /^(\d{1,2}):(\d{2})\s*([ap]\.?m\.?)?(?:\s*[-–—]\s*(\d{1,2}):\d{2}\s*([ap]\.?m\.?)?)?(?:\s*[-–—:|]\s*|\s+)(.+)$/i
@@ -128,9 +120,9 @@ async function readEfforts(vaultPath: string, folders: string[]): Promise<Effort
 }
 
 /** Today and Efforts, read from the vault on every call. */
-export function vaultSource(config: VaultConfig, now: Clock = () => new Date()): Pick<DataSource, 'today' | 'efforts'> {
+export function vaultSource(config: VaultConfig, now: Clock = () => new Date()): VaultSource {
   return {
-    async today(): Promise<Today> {
+    async today(): Promise<VaultToday> {
       const day = localDay(now())
       // Every note on or after the cutoff counts toward open commitments, future-dated ones too. Today's note is read even when the cutoff is later.
       const notes = await readDailyNotes(config.vaultPath, config.dailyNotes, (d) => d >= config.commitmentsSince || d === day)
@@ -138,13 +130,11 @@ export function vaultSource(config: VaultConfig, now: Clock = () => new Date()):
       const open = notes.map((n) => ({ day: n.day, tasks: openIn(n) }))
       const counted = open.filter((o) => o.day >= config.commitmentsSince)
       const todayNote = notes.find((n) => n.day === day)
-      const bigThings = (open.find((o) => o.day === day)?.tasks ?? []).map(toCommitment)
       return {
         date: startOfDay(day),
         noteExists: todayNote !== undefined,
         openCommitments: counted.reduce((sum, o) => sum + o.tasks.length, 0),
-        addedToday: bigThings.length,
-        bigThings,
+        addedToday: open.find((o) => o.day === day)?.tasks.length ?? 0,
         meetings: todayNote ? meetings(section(todayNote.note.tree, config.headings.meetings), day) : [],
         note: await noteStatus(path.join(config.vaultPath, config.noteStatusFile)),
         dailyNoteLink: obsidianLink(config.vaultName, dailyNotePath(config.dailyNotes, day)),

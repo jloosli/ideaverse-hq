@@ -1,5 +1,6 @@
-import type { DataSource, Skill } from '../src/data/types'
+import type { BigThings, DataSource, Skill } from '../src/data/types'
 import { type SkillConfig, setPinned, toPublicSkill } from './config'
+import type { VaultSource } from './vaultSource'
 
 /** config.local.json, which pinning rewrites. */
 export type ConfigFile = { read(): Promise<string>; write(text: string): Promise<void> }
@@ -11,17 +12,25 @@ type Options = {
   pinned: string[]
   /** Starts background skills and lists their runs. */
   runner: Pick<DataSource, 'runs' | 'runSkill'>
+  /** Big Things Today, read from Todoist on each call. */
+  bigThings: () => Promise<BigThings>
   configFile?: ConfigFile
 }
 
-// Skills come from the vault and pins from config. Prompts and tool lists stay on the server.
-export function configuredSource(base: Pick<DataSource, 'today' | 'efforts'>, { skills, pinned, runner, configFile }: Options): DataSource {
+// Skills come from the vault, pins from config and Big Things from Todoist. Prompts and tool lists stay on the server.
+export function configuredSource(
+  base: VaultSource,
+  { skills, pinned, runner, bigThings, configFile }: Options,
+): DataSource {
   const pins = new Set(pinned)
   const list = async () => (await skills()).map((s) => toPublicSkill(s, pins.has(s.id)))
   // One write at a time, so two quick toggles can't each read the file before the other writes it.
   let writing: Promise<unknown> = Promise.resolve()
   return {
-    today: base.today,
+    async today() {
+      const [today, things] = await Promise.all([base.today(), bigThings()])
+      return { ...today, bigThings: things }
+    },
     efforts: base.efforts,
     skills: list,
     runs: runner.runs,

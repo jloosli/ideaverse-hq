@@ -1,8 +1,14 @@
-export type Commitment = {
-  text: string
-  source: string
-  due?: string // as written in the note, e.g. "6/24" or "this week"
+/** A Todoist task that is p1, due today or overdue. */
+export type BigThing = {
+  name: string
+  link: string // the task in Todoist's web app
+  project: string
+  due?: string // "overdue", "today" or a later date as YYYY-MM-DD; none when the task has no due date
+  source?: { label: string; url: string } // the first link in the task's description
 }
+
+/** The Big Things Today card: the tasks, or the one message to show when Todoist can't be read. */
+export type BigThings = { items: BigThing[] } | { error: string }
 
 export type Meeting = {
   title: string
@@ -61,7 +67,7 @@ export type Today = {
   noteExists: boolean // false until today's daily note has been written
   openCommitments: number
   addedToday: number
-  bigThings: Commitment[]
+  bigThings: BigThings
   meetings: Meeting[]
   note: NoteStatus
   dailyNoteLink: string

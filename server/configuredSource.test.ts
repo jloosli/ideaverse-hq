@@ -10,8 +10,10 @@ const skills: SkillConfig[] = [
   { id: 'beta', label: 'Beta', description: 'Second', mode: 'terminal', prompt: "/beta what's new" },
 ]
 
+const sampleBigThings = async () => (await sampleSource.today()).bigThings
+
 describe('server with a config', () => {
-  const app = createApp(configuredSource(sampleSource, { skills: async () => skills, pinned: ['alpha'], runner: sampleSource }))
+  const app = createApp(configuredSource(sampleSource, { skills: async () => skills, pinned: ['alpha'], runner: sampleSource, bigThings: sampleBigThings }))
 
   it('GET /api/skills returns the vault skills with their pins', async () => {
     const body = await (await app.request('/api/skills')).json()
@@ -24,6 +26,12 @@ describe('server with a config', () => {
   it('keeps sample values behind the other endpoints', async () => {
     const today = await (await app.request('/api/today')).json()
     expect(today).toEqual(await sampleSource.today())
+  })
+
+  it('puts the Todoist read on today, a failed one included', async () => {
+    const failing = createApp(configuredSource(sampleSource, { skills: async () => skills, pinned: [], runner: sampleSource, bigThings: async () => ({ error: 'Todoist unreachable' }) }))
+    const today = await (await failing.request('/api/today')).json()
+    expect(today).toMatchObject({ openCommitments: 23, bigThings: { error: 'Todoist unreachable' } })
   })
 
   it('POST /api/skills/:id/run returns 404 for a sample skill that is not in config', async () => {
@@ -42,7 +50,7 @@ describe('pinning a skill', () => {
   const start = (file: ReturnType<typeof fakeFile>) => {
     const config = loadConfig({ env: { VAULT_PATH: '/vault' }, readFile: () => file.text })
     const vaultSkills = [{ ...skills[0], id: 'daily-note' }, { ...skills[1], id: 'weekly-review' }]
-    return createApp(configuredSource(sampleSource, { skills: async () => vaultSkills, pinned: config.pinnedSkills, runner: sampleSource, configFile: file }))
+    return createApp(configuredSource(sampleSource, { skills: async () => vaultSkills, pinned: config.pinnedSkills, runner: sampleSource, bigThings: sampleBigThings, configFile: file }))
   }
   const pin = (app: ReturnType<typeof createApp>, id: string, body: unknown, headers: Record<string, string> = {}) =>
     app.request(`/api/skills/${id}/pin`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body) })

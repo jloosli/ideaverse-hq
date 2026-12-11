@@ -11,14 +11,17 @@ The note for one day, named for its date.
 A daily note from an earlier month, filed under `YYYY/MM/` inside the daily-note folder.
 
 **Commitment**:
-An item under Big Things Today.
-_Avoid_: Big Thing, task
+An open task under the commitments heading of a daily note. Counted in Open commitments.
+_Avoid_: task
+
+**Big Thing**:
+A Todoist task that is p1, due today or overdue. Listed under Big Things Today.
 
 **Source**:
-Where a commitment came from, written in `(from: …)` before any `due:`.
+Where a Big Thing came from: the first link in its Todoist description.
 
 **Due**:
-A commitment's deadline, as written.
+When a Big Thing is due: "overdue", "today" or a later date.
 
 **Meeting**:
 An entry under the daily note's `## Log`.
