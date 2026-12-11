@@ -159,11 +159,30 @@ Try it with `npm run skill -- <id>` under launchd's environment: `env -i HOME="$
 
 The server re-reads the vault on every request. "Today" is the local date on the machine running the server.
 
-- **Big Things Today**: the open tasks (`- [ ]`) under `headings.commitments` in today's daily note. A trailing `(from: …)` becomes the item's source, and a `due: …` inside it (`(from: Standup, due: 6/24)`) is shown as written.
-- **Open commitments**: open tasks under that heading in every daily note dated on or after `commitmentsSince`. `- [x]` (done) and `- [-]` (dropped) are closed.
+- **Open commitments**: open tasks under `headings.commitments` in every daily note dated on or after `commitmentsSince`. `- [x]` (done) and `- [-]` (dropped) are closed.
 - **Meetings today**: one per subheading under `headings.meetings`, or one per list item when there are none. When an item starts with bold text (`**9:00am — Standup** | Attendees: …`), only the bold part is read. A leading time (`09:00 Standup`, `2:30 pm – Review`) becomes the start time. When today's note doesn't exist yet the card shows "not processed yet".
 - **Daily note**: `coveredThrough` and the number of `pendingTranscripts` from `noteStatusFile`. A missing file reads as not processed.
 - **Efforts**: every note directly inside `effortFolders`. `rank` comes from frontmatter. A daily note touches an effort when it has a `[[wikilink]]` to the effort's filename or one of its `aliases`; links in code don't count.
+
+## Big Things Today from Todoist
+
+The Big Things Today card lists the Todoist tasks that are p1, due today or overdue. HQ asks Todoist on every page load, with no cache.
+
+The server reads the API token from the macOS Keychain, not from `.env`. Copy the token from Todoist's Settings → Integrations → Developer, then add it:
+
+```sh
+security add-generic-password -s todoist-api-token -a "$USER" -w
+```
+
+`security` prompts for the token, so it stays out of your shell history. To replace it, add `-U`.
+
+Each item shows the task (linked to Todoist), its project, when it's due ("overdue", "today" or the date) and its source: the first link in the task's description, labelled with its link text. Overdue tasks come first, oldest first, then today's, then p1 tasks with no due date, then p1 tasks due later.
+
+When the read fails, the card shows one message instead of the list:
+
+- **No Todoist token on this Mac**: the Keychain item is missing.
+- **Todoist rejected the token**: Todoist answered 401. Replace the token.
+- **Todoist unreachable**: a network error, a 5-second timeout, or an error from Todoist.
 
 ## Stack
 

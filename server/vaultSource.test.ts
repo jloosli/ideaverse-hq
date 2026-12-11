@@ -22,22 +22,13 @@ const SUNDAY_NIGHT = new Date('2026-03-16T04:30:00Z')
 
 const get = async (path: string, now = SUNDAY_NIGHT, cfg = config) => {
   const source = vaultSource(cfg, () => now)
-  const app = createApp({ ...source, skills: async () => [], runs: async () => [], runSkill: async () => { throw new Error('unused') }, pinSkill: async () => { throw new Error('unused') } })
+  const app = createApp({ ...source, today: async () => ({ ...(await source.today()), bigThings: { items: [] } }), skills: async () => [], runs: async () => [], runSkill: async () => { throw new Error('unused') }, pinSkill: async () => { throw new Error('unused') } })
   const res = await app.request(path)
   expect(res.status).toBe(200)
   return res.json()
 }
 
 describe('GET /api/today from the vault', () => {
-  it('lists the open items under the commitments heading in today\'s note, with their sources and due dates', async () => {
-    const today = (await get('/api/today')) as Today
-    expect(today.bigThings).toEqual([
-      { text: 'Send the plan', source: 'Weekly Standup', due: '3/18' },
-      { text: 'Book flights', source: '' },
-      { text: 'Nested sub-step', source: 'Trip planning' },
-    ])
-  })
-
   it('counts open commitments in daily notes on or after the cutoff, and those added today', async () => {
     const today = (await get('/api/today')) as Today
     expect(today.openCommitments).toBe(5)
@@ -76,7 +67,6 @@ describe('GET /api/today from the vault', () => {
     const today = (await get('/api/today', new Date('2026-03-16T18:00:00Z'))) as Today
     expect(today.noteExists).toBe(false)
     expect(today.meetings).toEqual([])
-    expect(today.bigThings).toEqual([])
     expect(today.addedToday).toBe(0)
     expect(today.openCommitments).toBe(5)
   })
@@ -89,14 +79,14 @@ describe('GET /api/today from the vault', () => {
 
   it('reads daily notes whose filename pattern repeats a token', async () => {
     const today = (await get('/api/today', SUNDAY_NIGHT, { ...config, dailyNotes: { folder: 'ByYear', filename: ['YYYY/YYYY-MM-DD.md'] } })) as Today
-    expect(today.bigThings).toEqual([{ text: 'Filed by year', source: '' }])
+    expect(today.addedToday).toBe(1)
     expect(today.dailyNoteLink).toBe('obsidian://open?vault=Test%20Vault&file=ByYear%2F2026%2F2026-03-15.md')
   })
 
   it('still reads today\'s note when the cutoff is later than today', async () => {
     const today = (await get('/api/today', SUNDAY_NIGHT, { ...config, commitmentsSince: '2026-04-01' })) as Today
     expect(today.noteExists).toBe(true)
-    expect(today.bigThings.map((b) => b.text)).toEqual(['Send the plan', 'Book flights', 'Nested sub-step'])
+    expect(today.addedToday).toBe(3)
     expect(today.meetings).toHaveLength(6)
     expect(today.openCommitments).toBe(0)
   })

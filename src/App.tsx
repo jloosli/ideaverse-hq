@@ -204,7 +204,7 @@ export default function App() {
 
           <section className="grid gap-4 lg:grid-cols-3">
             <div className="grid gap-4 lg:col-span-2">
-              <BigThings items={today.bigThings} noteLink={today.dailyNoteLink} />
+              <BigThings things={today.bigThings} />
               <RecentRuns runs={runs} skills={skills} />
             </div>
             <SkillPanel skills={skills} runs={runs} onRun={run} onOpenMenu={() => setMenuOpen(true)} />
