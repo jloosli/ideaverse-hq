@@ -107,6 +107,17 @@ describe('Big Things Today from Todoist', () => {
     expect(await one('No link here')).toBeUndefined()
   })
 
+  it('keeps balanced parentheses in a source URL', async () => {
+    const one = async (description: string) => {
+      const { fetchFn } = fakeTodoist({ '': { results: [task('1', { description })], next_cursor: null } })
+      return ((await read(fetchFn)) as { items: { source?: unknown }[] }).items[0].source
+    }
+    const url = 'https://en.wikipedia.org/wiki/Function_(mathematics)'
+    expect(await one(`[Function](${url})`)).toEqual({ label: 'Function', url })
+    expect(await one(`See ${url} for more`)).toEqual({ label: url, url })
+    expect(await one(`(see ${'https://a.example/x'})`)).toEqual({ label: 'https://a.example/x', url: 'https://a.example/x' })
+  })
+
   describe('when the read fails', () => {
     const failing = (respond: () => Promise<Response>) => (async () => respond()) as typeof fetch
 

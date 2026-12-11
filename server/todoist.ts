@@ -96,8 +96,10 @@ function toBigThing(t: Task, projects: Map<string, string>, today: string): BigT
   return item
 }
 
+// An http(s) URL. It may hold balanced parentheses (.../Function_(mathematics)); an unmatched ")" ends it.
+const URL_PART = String.raw`https?:\/\/(?:[^\s()<>\[\]]|\([^\s()<>\[\]]*\))+`
 // Markdown links and bare URLs. Only http(s), so a description can't put a javascript: link on the page.
-const LINK = /\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)|(https?:\/\/[^\s)>\]]+)/
+const LINK = new RegExp(String.raw`\[([^\]]+)\]\((${URL_PART})\)|(${URL_PART})`)
 
 /** The first link in a task description, labelled with its link text, or the URL itself when it has none. */
 function firstLink(description: string): { label: string; url: string } | undefined {
