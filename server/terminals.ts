@@ -22,6 +22,8 @@ export type Terminals = ReturnType<typeof createTerminals>
 
 // How long a session has to end after SIGHUP before it gets SIGKILL.
 const KILL_AFTER_MS = 2000
+// How long to wait for the group to go after SIGKILL. Delivery isn't instant, and a killed process counts until it's reaped.
+const GONE_AFTER_MS = 2000
 
 // A terminal dimension the page sent, or the fallback when it isn't a sensible whole number.
 const dimension = (v: unknown, fallback: number): number => {
@@ -145,6 +147,9 @@ export function createTerminals(opts: TerminalOptions) {
                 while (groupAlive() && Date.now() < deadline) await sleep(50)
                 signal('SIGKILL')
                 await exited
+                // The leader's exit isn't the group's: wait for the rest of it too.
+                const gone = Date.now() + GONE_AFTER_MS
+                while (groupAlive() && Date.now() < gone) await sleep(20)
                 sessions.delete(session)
               })()
               return ending
