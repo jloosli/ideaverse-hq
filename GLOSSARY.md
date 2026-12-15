@@ -20,7 +20,7 @@ A task a skill added to the Todoist Inbox, labelled `@agent`. It stops being one
 An entry under the daily note's `## Log`.
 
 **Schedule**:
-The days and time a skill runs by itself, written in the skill's own frontmatter.
+The days and times a skill runs by itself, written in the skill's own frontmatter.
 
 **Scheduled run**:
 A run started by the schedule on the one Mac set up to run it, not by a click.

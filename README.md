@@ -121,7 +121,7 @@ metadata:
 | `description` | One line for the Skills tab and ⌘K. The skill's own `description` is trigger text for Claude, too long to show |
 | `mode` | `background` runs `claude -p` with no questions; `terminal` opens `claude` in the Terminal tab |
 | `allowedTools` | The tools a `background` run may use, passed to `--allowedTools`. Required for `background` skills. A run that needs a tool not on the list fails and names it |
-| `schedule` | Optional, `background` only. `time` (24-hour, in quotes, such as `"07:00"`) and `days` (any of `mon` to `sun`). See below |
+| `schedule` | Optional, `background` only. `time` (24-hour, in quotes, such as `"07:00"`, or a list such as `["07:00", "16:00"]` to run at each) and `days` (any of `mon` to `sun`). See below |
 | `prompt` | Optional. Defaults to `Run the <id> skill: read <skillsFolder>/<id>/SKILL.md and follow it.` |
 
 The block sits under `metadata` because skill tooling, such as skill-creator's validator, rejects unknown top-level keys. A skill with a bad block is left out, and the server logs a warning naming the file and key.
@@ -137,6 +137,8 @@ macOS runs scheduled skills through launchd, whether HQ is open or not. A schedu
          time: "07:00"
          days: [mon, tue, wed, thu, fri]
    ```
+
+   For more than one run a day, give a list: `time: ["07:00", "16:00"]`.
 
 2. Run `npm run schedule:install` from this folder, on **one Mac only**. The vault syncs through git, so two Macs running the same skill would duplicate its work and cause merge conflicts.
 

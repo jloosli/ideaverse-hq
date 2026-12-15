@@ -4,7 +4,7 @@ import { jobChanges, jobLabel, plistFor } from './launchd'
 const paths = { node: '/opt/node/bin/node', repo: '/Users/me/hq & co', claude: '/Users/me/.local/bin/claude', logDir: '/Users/me/.ideaverse-hq/logs' }
 
 describe('plistFor', () => {
-  const plist = plistFor({ id: 'daily', schedule: { time: '07:05', days: ['mon', 'fri', 'sun'] } }, paths)
+  const plist = plistFor({ id: 'daily', schedule: { times: ['07:05'], days: ['mon', 'fri', 'sun'] } }, paths)
 
   it('labels the job after the skill', () => {
     expect(jobLabel('daily')).toBe('com.ideaverse-hq.skill.daily')
@@ -41,6 +41,12 @@ describe('plistFor', () => {
     ${entry(5)}
     ${entry(0)}
   </array>`)
+  })
+
+  it('has one calendar entry per day and time', () => {
+    const twice = plistFor({ id: 'daily', schedule: { times: ['07:00', '16:30'], days: ['mon', 'tue'] } }, paths)
+    const at = [...twice.matchAll(/<key>Weekday<\/key>\s*<integer>(\d)<\/integer>\s*<key>Hour<\/key>\s*<integer>(\d+)<\/integer>\s*<key>Minute<\/key>\s*<integer>(\d+)<\/integer>/g)].map((m) => m.slice(1).join(' '))
+    expect(at).toEqual(['1 7 0', '1 16 30', '2 7 0', '2 16 30'])
   })
 })
 
