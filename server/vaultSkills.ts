@@ -49,11 +49,13 @@ const isDay = (v: unknown): v is Weekday => (WEEKDAYS as readonly unknown[]).inc
 function schedule(v: unknown): Schedule {
   if (!isObj(v)) throw new SkillError('metadata.hq.schedule must be a map with time and days')
   // Unquoted, YAML reads 07:00 as the number 420, so only a string is a time.
-  const time = v.time
-  if (typeof time !== 'string' || !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) throw new SkillError('metadata.hq.schedule.time must be a time like "07:00", in quotes')
+  const isTime = (t: unknown): t is string => typeof t === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(t)
+  const given = v.time
+  const times = Array.isArray(given) ? given : [given]
+  if (times.length === 0 || !times.every(isTime)) throw new SkillError('metadata.hq.schedule.time must be a time like "07:00", or a list like ["07:00", "16:00"], in quotes')
   const days = v.days
   if (!Array.isArray(days) || days.length === 0 || !days.every(isDay)) throw new SkillError(`metadata.hq.schedule.days must list days from ${WEEKDAYS.join(', ')}`)
-  return { time, days: WEEKDAYS.filter((d) => days.includes(d)) }
+  return { times: [...new Set(times)].sort(), days: WEEKDAYS.filter((d) => days.includes(d)) }
 }
 
 /**

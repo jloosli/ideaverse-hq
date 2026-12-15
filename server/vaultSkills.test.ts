@@ -58,7 +58,12 @@ describe('readSkills', () => {
 
   it('reads a schedule', async () => {
     skill('daily', background + '    schedule:\n      time: "07:00"\n      days: [mon, tue, wed, thu, fri]\n')
-    expect((await readSkills(vault, 'Skills'))[0].schedule).toEqual({ time: '07:00', days: ['mon', 'tue', 'wed', 'thu', 'fri'] })
+    expect((await readSkills(vault, 'Skills'))[0].schedule).toEqual({ times: ['07:00'], days: ['mon', 'tue', 'wed', 'thu', 'fri'] })
+  })
+
+  it('reads a schedule with several times, sorted and without repeats', async () => {
+    skill('twice', background + '    schedule:\n      time: ["16:00", "07:00", "16:00"]\n      days: [mon]\n')
+    expect((await readSkills(vault, 'Skills'))[0].schedule).toEqual({ times: ['07:00', '16:00'], days: ['mon'] })
   })
 
   it('skips a skill with a bad schedule and says what is wrong', async () => {
@@ -66,12 +71,14 @@ describe('readSkills', () => {
     skill('late', background + '    schedule:\n      time: "25:00"\n      days: [mon]\n')
     skill('someday', background + '    schedule:\n      time: "07:00"\n      days: [monday]\n')
     skill('nodays', background + '    schedule:\n      time: "07:00"\n      days: []\n')
+    skill('notimes', background + '    schedule:\n      time: []\n      days: [mon]\n')
     skill('terminal', background.replace('mode: background', 'mode: terminal') + '    schedule:\n      time: "07:00"\n      days: [mon]\n')
     expect(await readSkills(vault, 'Skills')).toEqual([])
     const said = warn.mock.calls.map((c) => String(c[0])).join('\n')
     expect(said).toMatch(/late\/SKILL\.md: metadata\.hq\.schedule\.time must be a time like "07:00"/)
     expect(said).toMatch(/someday\/SKILL\.md: metadata\.hq\.schedule\.days must list days from mon, tue, wed, thu, fri, sat, sun/)
     expect(said).toMatch(/nodays\/SKILL\.md: metadata\.hq\.schedule\.days must list days/)
+    expect(said).toMatch(/notimes\/SKILL\.md: metadata\.hq\.schedule\.time must be a time like "07:00"/)
     expect(said).toMatch(/terminal\/SKILL\.md: metadata\.hq\.schedule needs mode "background"/)
     warn.mockRestore()
   })

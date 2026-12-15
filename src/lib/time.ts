@@ -1,10 +1,10 @@
 import { type Schedule, WEEKDAYS } from '@/data/types'
 
-/** "Weekdays at 07:00", "Every day at 18:30" or "Mon, Thu at 07:00". */
-export const fmtSchedule = ({ time, days }: Schedule) => {
+/** "Weekdays at 07:00", "Every day at 18:30" or "Mon, Thu at 07:00, 16:00". */
+export const fmtSchedule = ({ times, days }: Schedule) => {
   const when =
     days.length === 7 ? 'Every day' : days.join() === WEEKDAYS.slice(0, 5).join() ? 'Weekdays' : days.map((d) => d[0].toUpperCase() + d.slice(1)).join(', ')
-  return `${when} at ${time}`
+  return `${when} at ${times.join(', ')}`
 }
 
 export const fmtTime = (iso: string) =>

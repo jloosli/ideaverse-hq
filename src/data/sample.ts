@@ -31,7 +31,7 @@ const today: Today = {
 }
 
 let skills: Skill[] = [
-  { id: 'daily-note-processor', label: 'Process daily note', description: 'Meetings, chat and Slack into today\'s note', mode: 'background', pinned: true, schedule: { time: '07:00', days: ['mon', 'tue', 'wed', 'thu', 'fri'] } },
+  { id: 'daily-note-processor', label: 'Process daily note', description: 'Meetings, chat and Slack into today\'s note', mode: 'background', pinned: true, schedule: { times: ['07:00', '16:00'], days: ['mon', 'tue', 'wed', 'thu', 'fri'] } },
   { id: 'personal-day-capture', label: 'Capture personal day', description: 'Personal calendar and email into the note', mode: 'background', pinned: true },
   { id: 'gmail-triage', label: 'Triage Gmail', description: 'Sort the personal inbox', mode: 'background', pinned: true },
   { id: 'research-brief', label: 'Research brief', description: 'One-pager on a topic', mode: 'background', pinned: true },

@@ -28,8 +28,8 @@ export type SkillMode = 'background' | 'terminal'
 export const WEEKDAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] as const
 export type Weekday = (typeof WEEKDAYS)[number]
 
-/** When a skill runs by itself: local 24-hour time, on these days. */
-export type Schedule = { time: string; days: Weekday[] }
+/** When a skill runs by itself: at each local 24-hour "HH:MM" time in `times` (sorted), on each of these days. */
+export type Schedule = { times: string[]; days: Weekday[] }
 
 export type Skill = {
   id: string

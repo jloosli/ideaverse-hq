@@ -18,10 +18,11 @@ const str = (s: string) => `<string>${xml(s)}</string>`
 
 /** The plist of the launchd job that runs one skill on its schedule. */
 export function plistFor({ id, schedule }: { id: string; schedule: Schedule }, paths: JobPaths): string {
-  const [hour, minute] = schedule.time.split(':').map(Number)
   const args = [paths.node, '--import', 'tsx', 'server/runSkillCommand.ts', id]
   const log = path.join(paths.logDir, `${id}.log`)
-  const entry = (day: Weekday) => `<dict>
+  const entry = (day: Weekday, time: string) => {
+    const [hour, minute] = time.split(':').map(Number)
+    return `<dict>
       <key>Weekday</key>
       <integer>${LAUNCHD_DAY[day]}</integer>
       <key>Hour</key>
@@ -29,6 +30,7 @@ export function plistFor({ id, schedule }: { id: string; schedule: Schedule }, p
       <key>Minute</key>
       <integer>${minute}</integer>
     </dict>`
+  }
   return `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -50,7 +52,7 @@ ${args.map((a) => `    ${str(a)}`).join('\n')}
   </dict>
   <key>StartCalendarInterval</key>
   <array>
-    ${schedule.days.map(entry).join('\n    ')}
+    ${schedule.days.flatMap((d) => schedule.times.map((t) => entry(d, t))).join('\n    ')}
   </array>
   <key>StandardOutPath</key>
   ${str(log)}
