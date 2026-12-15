@@ -3,6 +3,7 @@ import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import type { Effort } from '@/data/types'
 import { groupEfforts } from '@/lib/efforts'
+import { linkProps, openLink } from '@/lib/links'
 import { fmtDaysAgo } from '@/lib/time'
 
 export function EffortsView({ efforts }: { efforts: Effort[] }) {
@@ -31,11 +32,11 @@ export function EffortsView({ efforts }: { efforts: Effort[] }) {
                   return (
                     <tr
                       key={`${e.folder}/${e.name}`}
-                      onClick={() => window.location.assign(e.link)}
+                      onClick={() => openLink(e.link)}
                       className={`cursor-pointer hover:bg-muted/50 ${stale ? 'bg-amber-500/10' : ''}`}
                     >
                       <td className="py-2">
-                        <a href={e.link} onClick={(ev) => ev.stopPropagation()} className="inline-flex items-center gap-1 hover:underline">
+                        <a {...linkProps(e.link)} onClick={(ev) => ev.stopPropagation()} className="inline-flex items-center gap-1 hover:underline">
                           {e.name} <ArrowUpRight className="size-3.5 text-muted-foreground" />
                         </a>
                         {stale && (

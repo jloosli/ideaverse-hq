@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { AlarmClock, ArrowUpRight, CircleCheck, CircleX, LoaderCircle } from 'lucide-react'
 import type { Run } from '@/data/types'
+import { linkProps } from '@/lib/links'
 import { fmtTime, fmtWhen } from '@/lib/time'
 
 /** The run's status as an icon, with the word for screen readers. */
@@ -38,7 +39,7 @@ export function RunList({ runs, label }: { runs: Run[]; label?: (skillId: string
               {r.endedAt && fmtWhen(r.startedAt) !== 'yesterday' ? `–${fmtTime(r.endedAt)}` : ''}
             </span>
             {r.outputLink && (
-              <a href={r.outputLink} className="flex items-center gap-1 text-muted-foreground hover:text-foreground">
+              <a {...linkProps(r.outputLink)} className="flex items-center gap-1 text-muted-foreground hover:text-foreground">
                 note <ArrowUpRight className="size-3.5" />
               </a>
             )}

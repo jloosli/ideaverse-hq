@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { ArrowUpRight } from 'lucide-react'
 import { Card } from '@/components/ui/card'
+import { linkProps } from '@/lib/links'
 
 type Props = {
   label: string
@@ -21,7 +22,7 @@ export function StatCard({ label, icon, value, detail, href, warn }: Props) {
           {label}
         </span>
         {href && (
-          <a href={href} className="rounded-full border p-1.5 hover:bg-muted" aria-label={`Open ${label}`}>
+          <a {...linkProps(href)} className="rounded-full border p-1.5 hover:bg-muted" aria-label={`Open ${label}`}>
             <ArrowUpRight className="size-3.5" />
           </a>
         )}
