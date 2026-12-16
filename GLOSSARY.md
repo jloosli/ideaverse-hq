@@ -16,8 +16,16 @@ The Todoist tasks that are p1, due today or overdue. Shown on the Today screen. 
 **Agent capture**:
 A task a skill added to the Todoist Inbox, labelled `@agent`. It stops being one when it moves out of the Inbox. One added more than 72 hours ago is stale, and counted in Stale agent tasks.
 
+**Open task**:
+A Todoist task that isn't completed, in any project. Counted on the Today screen.
+_Avoid_: Inbox (that is one Todoist project, where agent captures land)
+
+**Calendar event**:
+An entry on today's Outlook calendar, as last read from Outlook. One that hasn't ended yet is a remaining event.
+
 **Meeting**:
-An entry under the daily note's `## Log`.
+An entry under the daily note's `## Log`: a calendar event that has happened and been written up.
+_Avoid_: calling an upcoming calendar event a meeting
 
 **Schedule**:
 The days and times a skill runs by itself, written in the skill's own frontmatter.
