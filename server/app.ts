@@ -28,7 +28,18 @@ export function createApp(source: DataSource, { terminalToken }: { terminalToken
   app.post('/api/skills/:id/run', async (c) => {
     const skill = await skillFor(c.req.param('id'), 'background')
     if ('error' in skill) return c.json({ error: skill.error }, skill.status)
-    return c.json(await source.runSkill(skill.id))
+    // The body is optional. When there is one, it is {"input": "<text>"}.
+    const text = await c.req.text().catch(() => '')
+    let input: unknown
+    if (text.trim()) {
+      try {
+        input = (JSON.parse(text) as { input?: unknown } | null)?.input
+      } catch {
+        return c.json({ error: 'Send no body, or {"input": "<text>"}' }, 400)
+      }
+    }
+    if (input !== undefined && typeof input !== 'string') return c.json({ error: 'input must be a string' }, 400)
+    return c.json(await source.runSkill(skill.id, input))
   })
   app.post('/api/skills/:id/pin', async (c) => {
     const id = c.req.param('id')

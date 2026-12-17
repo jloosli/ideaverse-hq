@@ -7,6 +7,8 @@ import type { TerminalClientMessage, TerminalServerMessage } from '@/data/types'
 
 type Props = {
   skillId?: string
+  /** What the skill works on, added to its prompt. */
+  input?: string
   active: boolean
   /** The session's process ended, or it never started. */
   onEnd: () => void
@@ -16,7 +18,7 @@ const dim = (s: string) => `\r\n\x1b[2m[${s}]\x1b[0m\r\n`
 const red = (s: string) => `\r\n\x1b[31m${s}\x1b[0m\r\n`
 
 /** One session: an xterm wired to its own WebSocket. Unmounting closes the socket, and the server then ends the process. */
-export function TerminalPane({ skillId, active, onEnd }: Props) {
+export function TerminalPane({ skillId, input: runInput, active, onEnd }: Props) {
   const box = useRef<HTMLDivElement>(null)
   const term = useRef<Terminal | null>(null)
   const fit = useRef<() => void>(() => {})
@@ -55,7 +57,7 @@ export function TerminalPane({ skillId, active, onEnd }: Props) {
       (token) => {
         // StrictMode mounts twice in dev. Connect only from the mount that stays, so a skill doesn't start claude twice.
         if (disposed) return
-        ws = terminalSocket(token, { skillId, cols: t.cols, rows: t.rows })
+        ws = terminalSocket(token, { skillId, input: runInput, cols: t.cols, rows: t.rows })
         // A resize while the socket was connecting was dropped; send the size it has now.
         ws.onopen = () => send({ type: 'resize', cols: t.cols, rows: t.rows })
         ws.onmessage = (e: MessageEvent<string>) => {
@@ -84,7 +86,7 @@ export function TerminalPane({ skillId, active, onEnd }: Props) {
       t.dispose()
       term.current = null
     }
-  }, [skillId])
+  }, [skillId, runInput])
 
   useEffect(() => {
     if (!active) return

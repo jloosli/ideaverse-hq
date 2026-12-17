@@ -142,6 +142,25 @@ describe('skill runner', () => {
     expect(args).toEqual(['-p', '/args', '--output-format', 'stream-json', '--verbose', '--permission-mode', 'dontAsk', '--allowedTools', 'Read', 'Edit'])
   })
 
+  it('adds the run input to the prompt and keeps it in the run log', async () => {
+    const r = await runner()
+    const started = await r.runSkill('args', '  Weekly standup at 9:00  ')
+    expect(started).toMatchObject({ input: 'Weekly standup at 9:00' })
+    expect(await finished(r, started.id)).toMatchObject({ status: 'ok', input: 'Weekly standup at 9:00' })
+    const args = JSON.parse(readFileSync(path.join(vaultPath, '.fake-claude-args.json'), 'utf8'))
+    expect(args[1]).toBe('/args\n\nWork on this: Weekly standup at 9:00')
+    const reopened = await runner()
+    expect((await reopened.runs('args'))[0]).toMatchObject({ input: 'Weekly standup at 9:00' })
+  })
+
+  it('treats blank input as no input', async () => {
+    const r = await runner()
+    const run = await finished(r, (await r.runSkill('args', '   ')).id)
+    expect(run.input).toBeUndefined()
+    const args = JSON.parse(readFileSync(path.join(vaultPath, '.fake-claude-args.json'), 'utf8'))
+    expect(args[1]).toBe('/args')
+  })
+
   it('fails a run whose command cannot start, and says so', async () => {
     const r = await createSkillRunner({ skills: async () => skills, vaultPath, vaultName: 'V', command: [path.join(dir, 'no-such-claude')], runLog })
     const run = await finished(r, (await r.runSkill('write-note')).id)
@@ -193,7 +212,7 @@ describe('skill runner', () => {
   it('refuses to run a terminal skill in the background', async () => {
     const terminal: SkillConfig = { id: 'chat', label: 'Chat', description: 'chat', mode: 'terminal', prompt: '/write-note' }
     const r = await createSkillRunner({ skills: async () => [terminal], vaultPath, vaultName: 'V', command: fakeClaude, runLog })
-    await expect(r.runSkill('chat', 'schedule')).rejects.toThrow(/Chat runs in the terminal/)
+    await expect(r.start('chat', { trigger: 'schedule' })).rejects.toThrow(/Chat runs in the terminal/)
     expect(await r.runs()).toEqual([])
   })
 
@@ -241,7 +260,7 @@ describe('skill runner', () => {
   it('returns the run another process started when the skill is started again', async () => {
     const server = await runner()
     const command = await runner()
-    const scheduled = await command.runSkill('slow', 'schedule')
+    const { run: scheduled } = await command.start('slow', { trigger: 'schedule' })
     const clicked = await server.runSkill('slow')
     expect(clicked).toMatchObject({ id: scheduled.id, trigger: 'schedule' })
     await finished(server, scheduled.id)
@@ -250,7 +269,7 @@ describe('skill runner', () => {
   it('records whether a click or the schedule started a run', async () => {
     const r = await runner()
     expect(await r.runSkill('write-note')).toMatchObject({ trigger: 'click' })
-    const scheduled = await r.runSkill('emphasis', 'schedule')
+    const { run: scheduled } = await r.start('emphasis', { trigger: 'schedule' })
     expect(await finished(r, scheduled.id)).toMatchObject({ status: 'ok', trigger: 'schedule' })
   })
 

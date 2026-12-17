@@ -13,7 +13,7 @@ export function createServerSource(fetchFn: typeof fetch = (...args) => fetch(..
     skills: () => call<Skill[]>('/api/skills'),
     runs: (skillId) => call<Run[]>(skillId === undefined ? '/api/runs' : `/api/runs?skillId=${encodeURIComponent(skillId)}`),
     efforts: () => call<Effort[]>('/api/efforts'),
-    runSkill: (skillId) => call<Run>(`/api/skills/${encodeURIComponent(skillId)}/run`, 'POST'),
+    runSkill: (skillId, input) => call<Run>(`/api/skills/${encodeURIComponent(skillId)}/run`, 'POST', input === undefined ? undefined : { input }),
     pinSkill: (skillId, pinned) => call<Skill>(`/api/skills/${encodeURIComponent(skillId)}/pin`, 'POST', { pinned }),
   }
 }

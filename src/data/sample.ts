@@ -63,8 +63,9 @@ export const sampleSource: DataSource = {
   skills: () => wait(skills),
   runs: (skillId) => wait(runs.filter((r) => skillId === undefined || r.skillId === skillId)),
   efforts: () => wait(efforts),
-  async runSkill(skillId) {
+  async runSkill(skillId, input) {
     const run: Run = { id: crypto.randomUUID(), skillId, status: 'running', trigger: 'click', startedAt: new Date().toISOString() }
+    if (input?.trim()) run.input = input.trim()
     runs = [run, ...runs]
     setTimeout(() => {
       runs = runs.map((r) => (r.id === run.id ? { ...r, status: 'ok', endedAt: new Date().toISOString(), outputLink: 'obsidian://open' } : r))

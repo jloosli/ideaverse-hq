@@ -18,7 +18,7 @@ export const RunStatusIcon = ({ status }: { status: Run['status'] }) => (
   </>
 )
 
-/** Runs newest first, each with its time, the note it wrote, and the output of a failed run. label names the skill when the list mixes skills. */
+/** Runs newest first, each with its time, its input, the note it wrote, and the output of a failed run. label names the skill when the list mixes skills. */
 export function RunList({ runs, label }: { runs: Run[]; label?: (skillId: string) => string }) {
   const [open, setOpen] = useState<string | null>(null)
   return (
@@ -28,6 +28,11 @@ export function RunList({ runs, label }: { runs: Run[]; label?: (skillId: string
           <div className="flex items-center gap-3 text-sm">
             <RunStatusIcon status={r.status} />
             {label && <span className="flex-1">{label(r.skillId)}</span>}
+            {r.input && (
+              <span title={r.input} className="max-w-64 min-w-0 truncate text-muted-foreground">
+                {r.input}
+              </span>
+            )}
             {r.trigger === 'schedule' && (
               <span title="Started by its schedule" className="text-muted-foreground">
                 <AlarmClock aria-hidden className="size-3.5" />

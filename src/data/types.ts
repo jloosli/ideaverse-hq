@@ -52,6 +52,7 @@ export type Run = {
   trigger?: RunTrigger
   startedAt: string
   endedAt?: string
+  input?: string // the text the run was told to work on
   outputLink?: string // obsidian:// link to the note the run wrote
   tail?: string // last lines of output, kept for failed runs
 }
@@ -89,7 +90,8 @@ export interface DataSource {
   /** The latest runs, newest first: of every skill, or of the one named. */
   runs(skillId?: string): Promise<Run[]>
   efforts(): Promise<Effort[]>
-  runSkill(skillId: string): Promise<Run>
+  /** Starts a background skill. input, when given, is added to its prompt as "Work on this: <input>". */
+  runSkill(skillId: string, input?: string): Promise<Run>
   /** Pins a skill to the Today screen, or unpins it. Resolves the skill as it now is. */
   pinSkill(skillId: string, pinned: boolean): Promise<Skill>
 }
