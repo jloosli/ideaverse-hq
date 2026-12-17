@@ -14,6 +14,7 @@ import { source } from '@/data/source'
 import type { Effort, Meeting, Run, Skill, Today } from '@/data/types'
 import { RunList } from '@/components/RunList'
 import { DAILY_NOTE_SKILL, dailyNoteCard } from '@/lib/note'
+import { type NextStep, triageStale, walkThrough } from '@/lib/nextSteps'
 import { taskCards } from '@/lib/taskCards'
 import { failedScheduledRuns } from '@/lib/runs'
 import { fmtDay, fmtTime } from '@/lib/time'
@@ -132,6 +133,8 @@ export default function App() {
   const failedSchedules = failedScheduledRuns(runs)
   const noteCard = today && dailyNoteCard(today.note, runs, now)
   const noteSkill = skills.find((s) => s.id === DAILY_NOTE_SKILL)
+  const triage = triageStale(skills)
+  const runStep = (step: NextStep) => run(step.skill, step.input)
   const label = (id: string) => skills.find((s) => s.id === id)?.label ?? id
 
   return (
@@ -198,7 +201,19 @@ export default function App() {
           )}
           <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
             <StatCard label="Open tasks" icon={<ListTodo className="size-4" />} {...taskCards(today.tasks).open} href={TODOIST_TODAY} />
-            <StatCard label="Stale agent tasks" icon={<Clock className="size-4" />} {...taskCards(today.tasks).stale} href={TODOIST_INBOX} />
+            <StatCard
+              label="Stale agent tasks"
+              icon={<Clock className="size-4" />}
+              {...taskCards(today.tasks).stale}
+              href={TODOIST_INBOX}
+              action={
+                triage && (
+                  <Button variant="outline" size="sm" className="justify-self-start" disabled={'error' in today.tasks || today.tasks.staleAgent === 0} onClick={() => runStep(triage)}>
+                    Triage
+                  </Button>
+                )
+              }
+            />
             <StatCard
               label="Meetings today"
               icon={<CalendarClock className="size-4" />}
@@ -226,7 +241,7 @@ export default function App() {
 
           <section className="grid gap-4 lg:grid-cols-3">
             <div className="grid gap-4 lg:col-span-2">
-              <BigThings things={today.bigThings} />
+              <BigThings things={today.bigThings} walkThrough={(item) => walkThrough(skills, item)} onRun={runStep} />
               <RecentRuns runs={runs} skills={skills} />
             </div>
             <SkillPanel skills={skills} runs={runs} onRun={run} onOpenMenu={() => setMenuOpen(true)} />
