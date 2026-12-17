@@ -18,6 +18,20 @@ export type Meeting = {
   start?: string // ISO time, when the meeting entry gives one
 }
 
+/** An entry on today's Outlook calendar. Times are ISO times in UTC. */
+export type CalendarEvent = {
+  id: string // the Outlook event id
+  subject: string
+  start: string
+  end: string
+  allDay: boolean
+  tentative: boolean
+  joinUrl?: string // the online meeting link, when it has one
+}
+
+/** Today's calendar as the meeting-prep skill last read it, or null when it wasn't read today. */
+export type Calendar = { readAt: string; events: CalendarEvent[] } | null
+
 export type NoteStatus = {
   coveredThrough: string | null // ISO time the daily-note run last covered
   pendingTranscripts: number
@@ -73,6 +87,7 @@ export type Today = {
   bigThings: BigThings
   tasks: TaskCounts
   meetings: Meeting[]
+  calendar: Calendar
   note: NoteStatus
   dailyNoteLink: string
 }

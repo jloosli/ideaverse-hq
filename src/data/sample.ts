@@ -26,6 +26,16 @@ const today: Today = {
     { title: '1:1', start: iso(13) },
     { title: 'Architecture review', start: iso(15) },
   ],
+  calendar: {
+    readAt: iso(7, 30),
+    events: [
+      { id: 'c0', subject: 'Company holiday party', start: iso(0), end: iso(24), allDay: true, tentative: false },
+      { id: 'c1', subject: 'Standup', start: iso(9), end: iso(9, 15), allDay: false, tentative: false, joinUrl: 'https://teams.microsoft.com/l/meetup-join/1' },
+      { id: 'c2', subject: 'Planning sync', start: iso(10, 30), end: iso(11, 30), allDay: false, tentative: false, joinUrl: 'https://teams.microsoft.com/l/meetup-join/2' },
+      { id: 'c3', subject: '1:1', start: iso(13), end: iso(13, 30), allDay: false, tentative: false },
+      { id: 'c4', subject: 'Architecture review', start: iso(15), end: iso(16), allDay: false, tentative: true, joinUrl: 'https://teams.microsoft.com/l/meetup-join/4' },
+    ],
+  },
   note: { coveredThrough: iso(7, 2), pendingTranscripts: 0 },
   dailyNoteLink: 'obsidian://open',
 }

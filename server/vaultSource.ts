@@ -2,7 +2,7 @@ import { readdir, readFile } from 'node:fs/promises'
 import path from 'node:path'
 import type { ListItem, RootContent } from 'mdast'
 import { toString } from 'mdast-util-to-string'
-import type { DataSource, Effort, Meeting, NoteStatus, Today } from '../src/data/types'
+import type { Calendar, CalendarEvent, DataSource, Effort, Meeting, NoteStatus, Today } from '../src/data/types'
 import type { Config } from './config'
 import { dailyNotePath, readDailyNotes } from './dailyNotes'
 import { isMissing } from './fs'
@@ -74,6 +74,44 @@ async function noteStatus(file: string): Promise<NoteStatus> {
   }
 }
 
+// An ISO time with an offset, as UTC; undefined when it isn't a time.
+const utc = (v: unknown) => {
+  const t = typeof v === 'string' ? new Date(v) : undefined
+  return t && !Number.isNaN(t.getTime()) ? t.toISOString() : undefined
+}
+
+function calendarEvent(raw: unknown): CalendarEvent | undefined {
+  if (typeof raw !== 'object' || raw === null) return undefined
+  const e = raw as Record<string, unknown>
+  const start = utc(e.start)
+  const end = utc(e.end)
+  if (typeof e.id !== 'string' || typeof e.subject !== 'string' || !start || !end) return undefined
+  const event: CalendarEvent = { id: e.id, subject: e.subject, start, end, allDay: e.allDay === true, tentative: e.tentative === true }
+  if (typeof e.joinUrl === 'string' && e.joinUrl !== '') event.joinUrl = e.joinUrl
+  return event
+}
+
+/** calendar.json, when the meeting-prep skill wrote it today. Events it can't read are left out. */
+async function readCalendar(file: string, day: Day): Promise<Calendar> {
+  let text: string
+  try {
+    text = await readFile(file, 'utf8')
+  } catch (err) {
+    if (isMissing(err)) return null
+    throw err
+  }
+  try {
+    const raw = JSON.parse(text) as { readAt?: unknown; date?: unknown; events?: unknown }
+    const readAt = utc(raw.readAt)
+    if (raw.date !== day || !readAt) return null
+    const events = Array.isArray(raw.events) ? raw.events.map(calendarEvent).filter((e) => e !== undefined) : []
+    return { readAt, events }
+  } catch (err) {
+    console.warn(`Could not read the calendar file ${file}: ${(err as Error).message}`)
+    return null
+  }
+}
+
 // linkKeys: the lower-cased filename and aliases a bare wikilink can name.
 // notePath: the lower-cased vault path without .md, for folder-qualified links.
 type EffortNote = { name: string; folder: string; file: string; rank: number; linkKeys: string[]; notePath: string }
@@ -129,6 +167,7 @@ export function vaultSource(config: VaultConfig, now: Clock = () => new Date()):
         date: startOfDay(day),
         noteExists: todayNote !== undefined,
         meetings: todayNote ? meetings(section(todayNote.note.tree, config.headings.meetings), day) : [],
+        calendar: await readCalendar(path.join(config.vaultPath, config.calendarFile), day),
         note: await noteStatus(path.join(config.vaultPath, config.noteStatusFile)),
         dailyNoteLink: obsidianLink(config.vaultName, dailyNotePath(config.dailyNotes, day)),
       }

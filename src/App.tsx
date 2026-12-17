@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
-import { CalendarClock, Clock, FileText, ListTodo, Target } from 'lucide-react'
+import { Clock, FileText, ListTodo, Target } from 'lucide-react'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { BigThings } from '@/components/BigThings'
+import { RemainingToday } from '@/components/RemainingToday'
 import { CommandMenu } from '@/components/CommandMenu'
 import { EffortsView } from '@/components/EffortsView'
 import { RecentRuns } from '@/components/RecentRuns'
@@ -11,13 +12,13 @@ import { StatCard } from '@/components/StatCard'
 import { type TerminalSession, TerminalView } from '@/components/TerminalView'
 import { Button } from '@/components/ui/button'
 import { source } from '@/data/source'
-import type { Effort, Meeting, Run, Skill, Today } from '@/data/types'
+import type { Effort, Run, Skill, Today } from '@/data/types'
 import { RunList } from '@/components/RunList'
 import { DAILY_NOTE_SKILL, dailyNoteCard } from '@/lib/note'
 import { type NextStep, triageStale, walkThrough } from '@/lib/nextSteps'
 import { taskCards } from '@/lib/taskCards'
 import { failedScheduledRuns } from '@/lib/runs'
-import { fmtDay, fmtTime } from '@/lib/time'
+import { fmtDay } from '@/lib/time'
 
 type Loaded = [Today, Skill[], Effort[], Run[]]
 type View = 'today' | 'skills' | 'efforts' | 'terminal'
@@ -37,7 +38,7 @@ export default function App() {
   const [sessions, setSessions] = useState<TerminalSession[]>([])
   const [activeSession, setActiveSession] = useState<string | null>(null)
   const [shellCount, setShellCount] = useState(0)
-  // Ticks each minute so "3h ago" on the Daily note card keeps up.
+  // Ticks each minute so "3h ago" on the Daily note card and the Remaining today list keep up.
   const [now, setNow] = useState(() => new Date())
   useEffect(() => {
     const t = setInterval(() => setNow(new Date()), 60_000)
@@ -125,10 +126,6 @@ export default function App() {
     }
   }
 
-  // The note lists meetings in any order, so pick the earliest one still ahead.
-  const nextMeeting = today?.meetings
-    .filter((m): m is Meeting & { start: string } => m.start !== undefined && new Date(m.start) > new Date())
-    .reduce<(Meeting & { start: string }) | undefined>((first, m) => (!first || m.start < first.start ? m : first), undefined)
   const stale = efforts.filter((e) => e.daysActive30 === 0).length
   const failedSchedules = failedScheduledRuns(runs)
   const noteCard = today && dailyNoteCard(today.note, runs, now)
@@ -199,7 +196,7 @@ export default function App() {
               <RunList runs={failedSchedules} label={label} />
             </section>
           )}
-          <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+          <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <StatCard label="Open tasks" icon={<ListTodo className="size-4" />} {...taskCards(today.tasks).open} href={TODOIST_TODAY} />
             <StatCard
               label="Stale agent tasks"
@@ -213,13 +210,6 @@ export default function App() {
                   </Button>
                 )
               }
-            />
-            <StatCard
-              label="Meetings today"
-              icon={<CalendarClock className="size-4" />}
-              value={today.noteExists ? today.meetings.length : '—'}
-              detail={!today.noteExists ? 'not processed yet' : nextMeeting ? `next: ${nextMeeting.title} at ${fmtTime(nextMeeting.start)}` : 'none left today'}
-              href={today.dailyNoteLink}
             />
             <StatCard
               label="Daily note"
@@ -241,6 +231,7 @@ export default function App() {
 
           <section className="grid gap-4 lg:grid-cols-3">
             <div className="grid gap-4 lg:col-span-2">
+              <RemainingToday calendar={today.calendar} now={now} />
               <BigThings things={today.bigThings} walkThrough={(item) => walkThrough(skills, item)} onRun={runStep} />
               <RecentRuns runs={runs} skills={skills} />
             </div>

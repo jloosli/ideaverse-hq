@@ -52,6 +52,8 @@ export type Config = {
   headings: { meetings: string }
   effortFolders: string[]
   noteStatusFile: string
+  /** Path in the vault to calendar.json, which the meeting-prep skill writes. */
+  calendarFile: string
   /** The vault folder that holds one folder per skill, each with a SKILL.md. */
   skillsFolder: string
   /** Ids of the skills pinned to the Today screen. */
@@ -136,6 +138,7 @@ function parse(raw: unknown): Omit<Config, 'vaultPath'> {
     headings: { meetings: str(headings.meetings, 'headings.meetings') },
     effortFolders: strs(o.effortFolders, 'effortFolders'),
     noteStatusFile: str(o.noteStatusFile, 'noteStatusFile'),
+    calendarFile: str(o.calendarFile, 'calendarFile'),
     skillsFolder: str(o.skillsFolder, 'skillsFolder'),
     pinnedSkills: o.pinnedSkills === undefined ? [] : strs(o.pinnedSkills, 'pinnedSkills'),
   }

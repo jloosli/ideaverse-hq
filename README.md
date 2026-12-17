@@ -93,6 +93,7 @@ The server checks both at startup and exits with a message if one is wrong. It s
 | `headings.meetings` | The heading that holds the meeting summaries |
 | `effortFolders` | Folders that hold active efforts |
 | `noteStatusFile` | Path in the vault to the daily-note skill's state file |
+| `calendarFile` | Path in the vault to the `calendar.json` the `meeting-prep` skill writes, e.g. `AIOS/Skills/meeting-prep/calendar.json` |
 | `skillsFolder` | The vault folder with one folder per skill, each holding a `SKILL.md` |
 | `pinnedSkills` | Ids of the skills pinned to the Today screen. The Pin button on the Skills tab rewrites this list. Optional |
 
@@ -165,7 +166,7 @@ Try it with `npm run skill -- <id>` under launchd's environment: `env -i HOME="$
 
 The server re-reads the vault on every request. "Today" is the local date on the machine running the server.
 
-- **Meetings today**: one per subheading under `headings.meetings`, or one per list item when there are none. When an item starts with bold text (`**9:00am — Standup** | Attendees: …`), only the bold part is read. A leading time (`09:00 Standup`, `2:30 pm – Review`) becomes the start time. When today's note doesn't exist yet the card shows "not processed yet".
+- **Remaining today**: the events in `calendarFile` that haven't ended, with their time, subject and join link. An event in progress shows "now" and a tentative one says so. All-day events share one line at the top. The card shows when the calendar was read. A missing file, or one whose `date` isn't today, shows "no calendar read today". The file's format is in the vault's `AIOS/Maps/hq-contract.md`.
 - **Daily note**: `coveredThrough` and the number of `pendingTranscripts` from `noteStatusFile`. A missing file reads as not processed. The card shows how long ago `coveredThrough` was, in amber when that is over 4 hours on a weekday. Its **Process now** button runs `daily-note-processor`, and is off while a run of it is going.
 - **Efforts**: every note directly inside `effortFolders`. `rank` comes from frontmatter. A daily note touches an effort when it has a `[[wikilink]]` to the effort's filename or one of its `aliases`; links in code don't count.
 
