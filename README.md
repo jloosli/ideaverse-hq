@@ -51,7 +51,7 @@ A second copy, for example in a git worktree, needs its own ports: `WEB_PORT=742
 The Terminal tab runs sessions in the page: xterm.js in the browser, a pty on the server (node-pty), over a WebSocket at `/api/terminal`.
 
 - **+ Shell** opens your login shell (`$SHELL -l`) in `VAULT_PATH`.
-- Choosing a `terminal` skill, from its button or ⌘K, opens a new session running `claude "<prompt>"` in the vault. The prompt goes to claude as one argument; no shell reads it.
+- Choosing a `terminal` skill, from its button or ⌘K, opens a new session running `claude "<prompt>"` in the vault. The prompt goes to claude as one argument; no shell reads it. When the run has an input, such as a task link from **Walk through**, the session's tab shows it beside the skill's name.
 - Each session is a tab. Closing it sends SIGHUP to the session's process group, as closing a terminal window does, and SIGKILL 2 s later to whatever is still running. A shell passes SIGHUP on to its background jobs. Stopping the server ends every session. Sessions don't survive a page reload or a server restart.
 
 Anyone who can open a session can run commands as you, so the server:
@@ -83,16 +83,16 @@ The server checks both at startup and exits with a message if one is wrong. It s
 
 - `VAULT_PATH` is not set.
 - `config.local.json` is missing, can't be read, or isn't valid JSON.
-- A key is missing or has the wrong type. The message names the key, e.g. `headings.meetings`.
+- A key is missing or has the wrong type. The message names the key, e.g. `dailyNotes.folder`.
 - It still has a `skills` list. Move each skill's settings into its `SKILL.md`.
 
 | Key | What it is |
 | --- | --- |
 | `vaultName` | The vault's name in Obsidian, for `obsidian://` links |
 | `dailyNotes.folder`, `dailyNotes.filename` | Where daily notes live, and their filename pattern or a list of patterns under that folder, e.g. `Calendar` and `["YYYY-MM-DD.md", "YYYY/MM/YYYY-MM-DD.md"]`. A note matching any pattern counts; the first pattern names today's note. |
-| `headings.meetings` | The heading that holds the meeting summaries |
 | `effortFolders` | Folders that hold active efforts |
 | `noteStatusFile` | Path in the vault to the daily-note skill's state file |
+| `calendarFile` | Path in the vault to the `calendar.json` the `meeting-prep` skill writes. Optional; defaults to `AIOS/Skills/meeting-prep/calendar.json` |
 | `skillsFolder` | The vault folder with one folder per skill, each holding a `SKILL.md` |
 | `pinnedSkills` | Ids of the skills pinned to the Today screen. The Pin button on the Skills tab rewrites this list. Optional |
 
@@ -126,9 +126,15 @@ metadata:
 
 The block sits under `metadata` because skill tooling, such as skill-creator's validator, rejects unknown top-level keys. A skill with a bad block is left out, and the server logs a warning naming the file and key.
 
+### Run input
+
+A run can take one piece of free text saying what to work on, such as one meeting or one task. HQ adds it to the end of the prompt on its own line as `Work on this: <input>`, for both `background` and `terminal` skills. `POST /api/skills/<id>/run` takes it as `{"input": "<text>"}`; the body is optional. The run log keeps the input, and Recent runs and the skill's history show it beside the run. Blank input counts as none.
+
 ### Run a skill on a schedule
 
 macOS runs scheduled skills through launchd, whether HQ is open or not. A scheduled run goes in the same run log as a click, so it shows in Recent runs, marked with an alarm clock. If a skill's latest scheduled run failed, Today shows it until a later run of that skill succeeds.
+
+Every background run, clicked or scheduled, saves its full output to `~/.ideaverse-hq/run-output/<run id>.log`, beside the run log. HQ deletes these files after 30 days. A failed run shows its last lines in Recent runs and the skill history, with a link to the full log. A run that succeeded shows no log link. A terminal run has no file: its output is in the Terminal tab.
 
 1. Add a schedule to the skill's `metadata.hq`:
 
@@ -159,13 +165,14 @@ Try it with `npm run skill -- <id>` under launchd's environment: `env -i HOME="$
 
 The server re-reads the vault on every request. "Today" is the local date on the machine running the server.
 
-- **Meetings today**: one per subheading under `headings.meetings`, or one per list item when there are none. When an item starts with bold text (`**9:00am — Standup** | Attendees: …`), only the bold part is read. A leading time (`09:00 Standup`, `2:30 pm – Review`) becomes the start time. When today's note doesn't exist yet the card shows "not processed yet".
-- **Daily note**: `coveredThrough` and the number of `pendingTranscripts` from `noteStatusFile`. A missing file reads as not processed.
+- **Remaining today**: the events in `calendarFile` that haven't ended, with their time, subject and join link. A join link shows only when it is an `http` or `https` URL. An event in progress shows "now" and a tentative one says so. All-day events share one line at the top. The card shows when the calendar was read. A missing file, or one whose `date` isn't today, shows "no calendar read today". The file's format is in the vault's `AIOS/Maps/hq-contract.md`.
+- **Prep**: each remaining event's **Prep** button opens the event's prep note: the note in the vault's `.meeting-prep` folder whose frontmatter `eventId` is the event's id, shown read-only. `GET /api/prep-note?eventId=<id>` serves it, or answers 404. Raw HTML in a note shows as text, and only `http`, `mailto` and `obsidian` links are kept. Obsidian can't open files in dot folders, so the dialog has no link to the note. With no note, **Prepare now** runs `meeting-prep` with the run input `event id <id>, subject: <subject>` and shows the note when the run ends, or the run's output when it fails.
+- **Daily note**: `coveredThrough` and the number of `pendingTranscripts` from `noteStatusFile`. A missing file reads as not processed. The card shows how long ago `coveredThrough` was, in amber when that is over 4 hours on a weekday. Its **Process now** button runs `daily-note-processor`, and is off while a run of it is going.
 - **Efforts**: every note directly inside `effortFolders`. `rank` comes from frontmatter. A daily note touches an effort when it has a `[[wikilink]]` to the effort's filename or one of its `aliases`; links in code don't count.
 
 ## Todoist
 
-The Big Things Today card and the Inbox cards read Todoist. HQ asks Todoist on every page load, with no cache. Tasks come from the vault's skills and from you; HQ doesn't read tasks in daily notes.
+The Big Things Today card, the Open tasks card and the Stale agent tasks card read Todoist. HQ asks Todoist on every page load, with no cache. Tasks come from the vault's skills and from you; HQ doesn't read tasks in daily notes.
 
 The server reads the API token from the macOS Keychain, not from `.env`. Copy the token from Todoist's Settings → Integrations → Developer, then add it:
 
@@ -177,18 +184,18 @@ security add-generic-password -s todoist-api-token -a "$USER" -w
 
 ### Big Things Today
 
-The card lists the Todoist tasks that are p1, due today or overdue. Each item shows the task (linked to Todoist), its project, when it's due ("overdue", "today" or the date) and its source: the first link in the task's description, labelled with its link text. Overdue tasks come first, oldest first, then today's, then p1 tasks with no due date, then p1 tasks due later.
+The card lists the Todoist tasks that are p1, due today or overdue. Each item shows the task (linked to Todoist), its project, when it's due ("overdue", "today" or the date) and its source: the first link in the task's description, labelled with its link text. Overdue tasks come first, oldest first, then today's, then p1 tasks with no due date, then p1 tasks due later. Each item's **Walk through** button runs `task-walkthrough` in the Terminal tab with the task's Todoist link as its run input.
 
-### Inbox
+### Open tasks and stale agent tasks
 
-Two cards count the Todoist Inbox:
+Two cards count Todoist tasks:
 
-- **Inbox**: tasks matching `#Inbox`, with "N from agent" underneath: tasks matching `#Inbox & @agent`. It turns red at 30 or more.
-- **Stale agent tasks**: tasks matching `#Inbox & @agent` added more than 72 hours ago. It turns red at 1 or more. Moving a task out of the Inbox triages it, so a task that keeps its `@agent` label after that doesn't count.
+- **Open tasks**: every task that isn't completed, in any project, with "N from agent" underneath: the agent captures, tasks matching `#Inbox & @agent`. It turns amber at 30 or more, and links to Todoist's Today view.
+- **Stale agent tasks**: tasks matching `#Inbox & @agent` added more than 72 hours ago. It turns red at 1 or more. Moving a task out of the Inbox triages it, so a task that keeps its `@agent` label after that doesn't count. Its **Triage** button runs `task-walkthrough` in the Terminal tab with the run input "only the @agent tasks in the Inbox older than 72 hours". The button is off when there are none.
 
 ### When a read fails
 
-Big Things Today shows one message instead of the list. The Inbox cards show "—" and the same message:
+Big Things Today shows one message instead of the list. The Open tasks and Stale agent tasks cards show "—" and the same message:
 
 - **No Todoist token on this Mac**: the Keychain item is missing.
 - **Todoist rejected the token**: Todoist answered 401. Replace the token.

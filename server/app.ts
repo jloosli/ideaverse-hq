@@ -24,11 +24,35 @@ export function createApp(source: DataSource, { terminalToken }: { terminalToken
   app.get('/api/today', async (c) => c.json(await source.today()))
   app.get('/api/skills', async (c) => c.json(await source.skills()))
   app.get('/api/runs', async (c) => c.json(await source.runs(c.req.query('skillId'))))
+  app.get('/api/runs/:id/log', async (c) => {
+    const output = await source.runOutput(c.req.param('id'))
+    if (output === undefined) return c.json({ error: 'No output file for this run' }, 404)
+    return c.text(output)
+  })
   app.get('/api/efforts', async (c) => c.json(await source.efforts()))
+  // By query, not path: Outlook event ids hold / + and =.
+  app.get('/api/prep-note', async (c) => {
+    const eventId = c.req.query('eventId')
+    if (!eventId) return c.json({ error: 'Send ?eventId=<the event id>' }, 400)
+    const prep = await source.prepNote(eventId)
+    if (!prep) return c.json({ error: 'No prep note for this event' }, 404)
+    return c.json(prep)
+  })
   app.post('/api/skills/:id/run', async (c) => {
     const skill = await skillFor(c.req.param('id'), 'background')
     if ('error' in skill) return c.json({ error: skill.error }, skill.status)
-    return c.json(await source.runSkill(skill.id))
+    // The body is optional. When there is one, it is {"input": "<text>"}.
+    const text = await c.req.text().catch(() => '')
+    let input: unknown
+    if (text.trim()) {
+      try {
+        input = (JSON.parse(text) as { input?: unknown } | null)?.input
+      } catch {
+        return c.json({ error: 'Send no body, or {"input": "<text>"}' }, 400)
+      }
+    }
+    if (input !== undefined && typeof input !== 'string') return c.json({ error: 'input must be a string' }, 400)
+    return c.json(await source.runSkill(skill.id, input))
   })
   app.post('/api/skills/:id/pin', async (c) => {
     const id = c.req.param('id')

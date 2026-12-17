@@ -8,7 +8,7 @@ type Runner = Pick<Awaited<ReturnType<typeof createSkillRunner>>, 'start' | 'end
  * else claude's exit code, or 1 when claude exited 0 but the run still failed.
  */
 export async function runScheduled(runner: Runner, skillId: string, say: (line: string) => void): Promise<number> {
-  const { run, started } = await runner.start(skillId, 'schedule')
+  const { run, started } = await runner.start(skillId, { trigger: 'schedule' })
   if (!started) {
     say(`Skipped: ${skillId} is already running (run ${run.id}, started ${run.startedAt}).`)
     return 0

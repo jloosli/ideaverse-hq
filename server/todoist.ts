@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process'
-import type { BigThing, BigThings, InboxCounts } from '../src/data/types'
+import type { BigThing, BigThings, TaskCounts } from '../src/data/types'
 import { localDay } from './dates'
 
 const API = 'https://api.todoist.com/api/v1'
@@ -81,17 +81,18 @@ export function todoistBigThings(options: Options): () => Promise<BigThings> {
 const STALE_MS = 72 * 3600_000
 
 /**
- * Counts the Inbox from Todoist on every call: every task in it, the agent captures (labelled @agent),
- * and the agent captures added more than 72 hours ago. Moving a task out of the Inbox triages it.
+ * Counts open tasks from Todoist on every call: every task not completed, in any project; the agent captures
+ * (@agent tasks in the Inbox); and the captures added more than 72 hours ago. Moving a task out of the Inbox triages it.
  */
-export function todoistInbox(options: Options): () => Promise<InboxCounts> {
+export function todoistTasks(options: Options): () => Promise<TaskCounts> {
   return reader(options, async (all, now) => {
-    const [inbox, agent] = await Promise.all([all<Task>('/tasks/filter', { query: '#Inbox' }), all<Task>('/tasks/filter', { query: '#Inbox & @agent' })])
+    const [open, agent] = await Promise.all([all<Task>('/tasks'), all<Task>('/tasks/filter', { query: '#Inbox & @agent' })])
+    const tasks = unique(open)
     const captures = unique(agent)
     const cutoff = now.getTime() - STALE_MS
     const added = captures.map((t) => Date.parse(t.added_at ?? ''))
     if (added.some(Number.isNaN)) throw new ReadError(UNREACHABLE)
-    return { total: unique(inbox).length, fromAgent: captures.length, staleAgent: added.filter((at) => at < cutoff).length }
+    return { open: tasks.length, fromAgent: captures.length, staleAgent: added.filter((at) => at < cutoff).length }
   })
 }
 

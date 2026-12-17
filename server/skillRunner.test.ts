@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process'
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -118,6 +118,45 @@ describe('skill runner', () => {
     expect(run.outputLink).toBeUndefined()
   })
 
+  it('saves the full output of a failed run to a file HQ serves, and links it', async () => {
+    const r = await runner()
+    const run = await finished(r, (await r.runSkill('crash')).id)
+    expect(run.logLink).toBe(`/api/runs/${run.id}/log`)
+    const output = await r.runOutput(run.id)
+    expect(output).toContain('progress line 1\n')
+    expect(output).toContain('progress line 60')
+    expect(output).toContain('exited with code 2')
+    expect(readFileSync(path.join(dir, 'state', 'run-output', `${run.id}.log`), 'utf8')).toBe(output)
+  })
+
+  it('saves the full output of a run that worked too', async () => {
+    const r = await runner()
+    const run = await finished(r, (await r.runSkill('write-note')).id)
+    expect(run.logLink).toBe(`/api/runs/${run.id}/log`)
+    expect(await r.runOutput(run.id)).toContain('→ Write Notes/Fake Output.md')
+  })
+
+  it('has no output for a run id it has no file for', async () => {
+    const r = await runner()
+    expect(await r.runOutput('no-such-run')).toBeUndefined()
+    expect(await r.runOutput('../runs.jsonl')).toBeUndefined()
+  })
+
+  it('deletes output files older than 30 days', async () => {
+    const outputDir = path.join(dir, 'state', 'run-output')
+    mkdirSync(outputDir, { recursive: true })
+    const old = path.join(outputDir, 'old.log')
+    const recent = path.join(outputDir, 'recent.log')
+    writeFileSync(old, 'old')
+    writeFileSync(recent, 'recent')
+    const daysAgo = (n: number) => new Date(Date.now() - n * 24 * 60 * 60 * 1000)
+    utimesSync(old, daysAgo(31), daysAgo(31))
+    utimesSync(recent, daysAgo(29), daysAgo(29))
+    await runner()
+    expect(existsSync(old)).toBe(false)
+    expect(existsSync(recent)).toBe(true)
+  })
+
   it('fails a run that was denied a tool and names the tool', async () => {
     const r = await runner()
     const run = await finished(r, (await r.runSkill('denied')).id)
@@ -140,6 +179,25 @@ describe('skill runner', () => {
     // The fake writes its arguments into its working directory, so finding them in the vault checks the cwd too.
     const args = JSON.parse(readFileSync(path.join(vaultPath, '.fake-claude-args.json'), 'utf8'))
     expect(args).toEqual(['-p', '/args', '--output-format', 'stream-json', '--verbose', '--permission-mode', 'dontAsk', '--allowedTools', 'Read', 'Edit'])
+  })
+
+  it('adds the run input to the prompt and keeps it in the run log', async () => {
+    const r = await runner()
+    const started = await r.runSkill('args', '  Weekly standup at 9:00  ')
+    expect(started).toMatchObject({ input: 'Weekly standup at 9:00' })
+    expect(await finished(r, started.id)).toMatchObject({ status: 'ok', input: 'Weekly standup at 9:00' })
+    const args = JSON.parse(readFileSync(path.join(vaultPath, '.fake-claude-args.json'), 'utf8'))
+    expect(args[1]).toBe('/args\n\nWork on this: Weekly standup at 9:00')
+    const reopened = await runner()
+    expect((await reopened.runs('args'))[0]).toMatchObject({ input: 'Weekly standup at 9:00' })
+  })
+
+  it('treats blank input as no input', async () => {
+    const r = await runner()
+    const run = await finished(r, (await r.runSkill('args', '   ')).id)
+    expect(run.input).toBeUndefined()
+    const args = JSON.parse(readFileSync(path.join(vaultPath, '.fake-claude-args.json'), 'utf8'))
+    expect(args[1]).toBe('/args')
   })
 
   it('fails a run whose command cannot start, and says so', async () => {
@@ -193,7 +251,7 @@ describe('skill runner', () => {
   it('refuses to run a terminal skill in the background', async () => {
     const terminal: SkillConfig = { id: 'chat', label: 'Chat', description: 'chat', mode: 'terminal', prompt: '/write-note' }
     const r = await createSkillRunner({ skills: async () => [terminal], vaultPath, vaultName: 'V', command: fakeClaude, runLog })
-    await expect(r.runSkill('chat', 'schedule')).rejects.toThrow(/Chat runs in the terminal/)
+    await expect(r.start('chat', { trigger: 'schedule' })).rejects.toThrow(/Chat runs in the terminal/)
     expect(await r.runs()).toEqual([])
   })
 
@@ -241,7 +299,7 @@ describe('skill runner', () => {
   it('returns the run another process started when the skill is started again', async () => {
     const server = await runner()
     const command = await runner()
-    const scheduled = await command.runSkill('slow', 'schedule')
+    const { run: scheduled } = await command.start('slow', { trigger: 'schedule' })
     const clicked = await server.runSkill('slow')
     expect(clicked).toMatchObject({ id: scheduled.id, trigger: 'schedule' })
     await finished(server, scheduled.id)
@@ -250,7 +308,7 @@ describe('skill runner', () => {
   it('records whether a click or the schedule started a run', async () => {
     const r = await runner()
     expect(await r.runSkill('write-note')).toMatchObject({ trigger: 'click' })
-    const scheduled = await r.runSkill('emphasis', 'schedule')
+    const { run: scheduled } = await r.start('emphasis', { trigger: 'schedule' })
     expect(await finished(r, scheduled.id)).toMatchObject({ status: 'ok', trigger: 'schedule' })
   })
 

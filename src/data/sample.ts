@@ -1,4 +1,5 @@
-import type { DataSource, Effort, Run, Skill, Today } from './types'
+import { parsePrepInput } from '../lib/prep'
+import type { DataSource, Effort, PrepNote, Run, Skill, Today } from './types'
 
 // Made-up data for building the screens. Real data comes from the local server.
 
@@ -19,13 +20,17 @@ const today: Today = {
       { name: 'Reply to the hiring panel feedback', link: 'https://app.todoist.com/app/task/4', project: 'Hiring' },
     ],
   },
-  inbox: { total: 34, fromAgent: 6, staleAgent: 1 },
-  meetings: [
-    { title: 'Standup', start: iso(9) },
-    { title: 'Planning sync', start: iso(10, 30) },
-    { title: '1:1', start: iso(13) },
-    { title: 'Architecture review', start: iso(15) },
-  ],
+  tasks: { open: 34, fromAgent: 6, staleAgent: 1 },
+  calendar: {
+    readAt: iso(7, 30),
+    events: [
+      { id: 'c0', subject: 'Company holiday party', start: iso(0), end: iso(24), allDay: true, tentative: false },
+      { id: 'c1', subject: 'Standup', start: iso(9), end: iso(9, 15), allDay: false, tentative: false, joinUrl: 'https://teams.microsoft.com/l/meetup-join/1' },
+      { id: 'c2', subject: 'Planning sync', start: iso(10, 30), end: iso(11, 30), allDay: false, tentative: false, joinUrl: 'https://teams.microsoft.com/l/meetup-join/2' },
+      { id: 'c3', subject: '1:1', start: iso(13), end: iso(13, 30), allDay: false, tentative: false },
+      { id: 'c4', subject: 'Architecture review', start: iso(15), end: iso(16), allDay: false, tentative: true, joinUrl: 'https://teams.microsoft.com/l/meetup-join/4' },
+    ],
+  },
   note: { coveredThrough: iso(7, 2), pendingTranscripts: 0 },
   dailyNoteLink: 'obsidian://open',
 }
@@ -35,14 +40,29 @@ let skills: Skill[] = [
   { id: 'personal-day-capture', label: 'Capture personal day', description: 'Personal calendar and email into the note', mode: 'background', pinned: true },
   { id: 'gmail-triage', label: 'Triage Gmail', description: 'Sort the personal inbox', mode: 'background', pinned: true },
   { id: 'research-brief', label: 'Research brief', description: 'One-pager on a topic', mode: 'background', pinned: true },
+  { id: 'meeting-prep', label: 'Meeting prep', description: 'Read today\'s calendar and write a prep note for each event', mode: 'background', pinned: false },
   { id: 'weekly-review', label: 'Weekly review', description: 'Sweep the week and update efforts', mode: 'terminal', pinned: false },
   { id: 'outlook-triage', label: 'Triage Outlook', description: 'Sort the work inbox', mode: 'terminal', pinned: false },
 ]
 
 let runs: Run[] = [
   { id: 'r2', skillId: 'daily-note-processor', status: 'ok', trigger: 'schedule', startedAt: iso(7), endedAt: iso(7, 2), outputLink: 'obsidian://open' },
-  { id: 'r1', skillId: 'gmail-triage', status: 'failed', trigger: 'click', startedAt: iso(-17), endedAt: iso(-17, 1), tail: 'gws: token expired. Run gws auth login.' },
+  { id: 'r1', skillId: 'gmail-triage', status: 'failed', trigger: 'click', startedAt: iso(-17), endedAt: iso(-17, 1), tail: 'gws: token expired. Run gws auth login.', logLink: '/api/runs/r1/log' },
 ]
+
+const outputs: Record<string, string> = {
+  r1: '→ Bash gws gmail list\n✗ gws: token expired. Run gws auth login.\nclaude exited with code 1\n',
+}
+
+// Prep notes by event id. The meeting-prep skill's run below writes one for the event its input names.
+const preps: Record<string, PrepNote> = {
+  c2: {
+    eventId: 'c2',
+    subject: 'Planning sync',
+    preparedAt: iso(7, 31),
+    markdown: '# Planning sync\n\n## Why it exists\n- Agree the Q1 plan before it goes to the team\n\n## Talking points\n- Which two goals do we drop?\n- Who owns the hiring plan?\n- Can the draft go out **Friday**?\n',
+  },
+}
 
 const effort = (name: string, folder: string, rank: number, lastTouched: string | null, daysActive30: number): Effort =>
   ({ name, folder, link: `obsidian://open?file=${encodeURIComponent(`${folder}/${name}.md`)}`, rank, lastTouched, daysActive30 })
@@ -62,11 +82,17 @@ export const sampleSource: DataSource = {
   today: () => wait(today),
   skills: () => wait(skills),
   runs: (skillId) => wait(runs.filter((r) => skillId === undefined || r.skillId === skillId)),
+  runOutput: (runId) => wait(outputs[runId]),
   efforts: () => wait(efforts),
-  async runSkill(skillId) {
+  prepNote: (eventId) => wait(preps[eventId]),
+  async runSkill(skillId, input) {
     const run: Run = { id: crypto.randomUUID(), skillId, status: 'running', trigger: 'click', startedAt: new Date().toISOString() }
+    if (input?.trim()) run.input = input.trim()
     runs = [run, ...runs]
     setTimeout(() => {
+      // A Prep button run writes the note for the event it names.
+      const prep = skillId === 'meeting-prep' ? parsePrepInput(run.input) : undefined
+      if (prep) preps[prep.eventId] = { ...prep, preparedAt: new Date().toISOString(), markdown: `# ${prep.subject}\n\n## Talking points\n- Made up by the sample data\n` }
       runs = runs.map((r) => (r.id === run.id ? { ...r, status: 'ok', endedAt: new Date().toISOString(), outputLink: 'obsidian://open' } : r))
     }, 4000)
     return run

@@ -7,13 +7,11 @@
       "YYYY/MM/YYYY-MM-DD.md"
     ]
   },
-  "headings": {
-    "meetings": "## Log"
-  },
   "effortFolders": [
     "Efforts/Active"
   ],
   "noteStatusFile": ".claude/state/daily-note.json",
+  "calendarFile": "AIOS/Skills/meeting-prep/calendar.json",
   "skillsFolder": ".claude/skills",
   "pinnedSkills": [
     "daily-note"

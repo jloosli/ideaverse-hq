@@ -1,8 +1,7 @@
 import matter from 'gray-matter'
-import type { Heading, ListItem, Nodes, Root, RootContent } from 'mdast'
+import type { Nodes, Root } from 'mdast'
 import { fromMarkdown } from 'mdast-util-from-markdown'
 import { gfmFromMarkdown } from 'mdast-util-gfm'
-import { toString } from 'mdast-util-to-string'
 import { gfm } from 'micromark-extension-gfm'
 
 /** A note's frontmatter, and its body as markdown source and as a tree. Tree offsets index into `source`. */
@@ -14,25 +13,6 @@ const noScript = () => ({})
 export function parseNote(text: string): Note {
   const { data, content } = matter(text, { engines: { javascript: noScript, js: noScript } })
   return { data, source: content, tree: fromMarkdown(content, { extensions: [gfm()], mdastExtensions: [gfmFromMarkdown()] }) }
-}
-
-/**
- * The blocks under a heading, up to the next heading of the same or a higher level.
- * `heading` is written as in the note, e.g. "## Meetings"; without the #s any level matches.
- */
-export function section(tree: Root, heading: string): RootContent[] {
-  const m = /^(#{1,6})\s+(.*)$/.exec(heading.trim())
-  const depth = m ? m[1].length : null
-  const text = (m ? m[2] : heading).trim()
-  const start = tree.children.findIndex((n) => n.type === 'heading' && (depth === null || n.depth === depth) && toString(n).trim() === text)
-  if (start < 0) return []
-  const level = (tree.children[start] as Heading).depth
-  const out: RootContent[] = []
-  for (const n of tree.children.slice(start + 1)) {
-    if (n.type === 'heading' && n.depth <= level) break
-    out.push(n)
-  }
-  return out
 }
 
 const WIKILINK = /\[\[([^[\]\n]+?)\]\]/g
@@ -71,8 +51,3 @@ export function wikilinkTargets({ tree, source }: Note): Set<string> {
   return targets
 }
 
-/** The text of a list item's first paragraph, without its nested lists. */
-export function itemText(item: ListItem): string {
-  const first = item.children[0]
-  return first?.type === 'paragraph' ? toString(first).trim() : ''
-}

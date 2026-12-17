@@ -10,12 +10,29 @@ export type BigThing = {
 /** The Big Things Today card: the tasks, or the one message to show when Todoist can't be read. */
 export type BigThings = { items: BigThing[] } | { error: string }
 
-/** The Inbox cards: tasks in the Todoist Inbox, the agent captures among them, and the captures older than 72 hours. */
-export type InboxCounts = { total: number; fromAgent: number; staleAgent: number } | { error: string }
+/** The Open tasks and Stale agent tasks cards: open tasks in any project, the agent captures (@agent tasks in the Inbox), and the captures older than 72 hours. */
+export type TaskCounts = { open: number; fromAgent: number; staleAgent: number } | { error: string }
 
-export type Meeting = {
-  title: string
-  start?: string // ISO time, when the meeting entry gives one
+/** An entry on today's Outlook calendar. Times are ISO times in UTC. */
+export type CalendarEvent = {
+  id: string // the Outlook event id
+  subject: string
+  start: string
+  end: string
+  allDay: boolean
+  tentative: boolean
+  joinUrl?: string // the online meeting link, when it has one
+}
+
+/** Today's calendar as the meeting-prep skill last read it, or null when it wasn't read today. */
+export type Calendar = { readAt: string; events: CalendarEvent[] } | null
+
+/** The prep note the meeting-prep skill wrote for a calendar event. markdown is the note's body, without its frontmatter. */
+export type PrepNote = {
+  eventId: string
+  subject?: string
+  preparedAt?: string // ISO time in UTC
+  markdown: string
 }
 
 export type NoteStatus = {
@@ -52,8 +69,10 @@ export type Run = {
   trigger?: RunTrigger
   startedAt: string
   endedAt?: string
+  input?: string // the text the run was told to work on
   outputLink?: string // obsidian:// link to the note the run wrote
   tail?: string // last lines of output, kept for failed runs
+  logLink?: string // where HQ serves the run's full output, while its file is kept
 }
 
 export type Effort = {
@@ -69,8 +88,8 @@ export type Today = {
   date: string
   noteExists: boolean // false until today's daily note has been written
   bigThings: BigThings
-  inbox: InboxCounts
-  meetings: Meeting[]
+  tasks: TaskCounts
+  calendar: Calendar
   note: NoteStatus
   dailyNoteLink: string
 }
@@ -88,8 +107,13 @@ export interface DataSource {
   skills(): Promise<Skill[]>
   /** The latest runs, newest first: of every skill, or of the one named. */
   runs(skillId?: string): Promise<Run[]>
+  /** A background run's full output, or undefined when HQ has no file for it. */
+  runOutput(runId: string): Promise<string | undefined>
   efforts(): Promise<Effort[]>
-  runSkill(skillId: string): Promise<Run>
+  /** The prep note for a calendar event, or undefined when there is none. */
+  prepNote(eventId: string): Promise<PrepNote | undefined>
+  /** Starts a background skill. input, when given, is added to its prompt as "Work on this: <input>". */
+  runSkill(skillId: string, input?: string): Promise<Run>
   /** Pins a skill to the Today screen, or unpins it. Resolves the skill as it now is. */
   pinSkill(skillId: string, pinned: boolean): Promise<Skill>
 }

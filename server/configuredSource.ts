@@ -1,4 +1,4 @@
-import type { BigThings, DataSource, InboxCounts, Skill } from '../src/data/types'
+import type { BigThings, DataSource, Skill, TaskCounts } from '../src/data/types'
 import { type SkillConfig, setPinned, toPublicSkill } from './config'
 import type { VaultSource } from './vaultSource'
 
@@ -11,18 +11,18 @@ type Options = {
   /** Ids of the pinned skills, from config.local.json. */
   pinned: string[]
   /** Starts background skills and lists their runs. */
-  runner: Pick<DataSource, 'runs' | 'runSkill'>
+  runner: Pick<DataSource, 'runs' | 'runOutput' | 'runSkill'>
   /** Big Things Today, read from Todoist on each call. */
   bigThings: () => Promise<BigThings>
-  /** The Inbox counts, read from Todoist on each call. */
-  inbox: () => Promise<InboxCounts>
+  /** The open task counts, read from Todoist on each call. */
+  tasks: () => Promise<TaskCounts>
   configFile?: ConfigFile
 }
 
-// Skills come from the vault, pins from config, and Big Things and the Inbox counts from Todoist. Prompts and tool lists stay on the server.
+// Skills come from the vault, pins from config, and Big Things and the open task counts from Todoist. Prompts and tool lists stay on the server.
 export function configuredSource(
   base: VaultSource,
-  { skills, pinned, runner, bigThings, inbox, configFile }: Options,
+  { skills, pinned, runner, bigThings, tasks, configFile }: Options,
 ): DataSource {
   const pins = new Set(pinned)
   const list = async () => (await skills()).map((s) => toPublicSkill(s, pins.has(s.id)))
@@ -30,12 +30,14 @@ export function configuredSource(
   let writing: Promise<unknown> = Promise.resolve()
   return {
     async today() {
-      const [today, things, counts] = await Promise.all([base.today(), bigThings(), inbox()])
-      return { ...today, bigThings: things, inbox: counts }
+      const [today, things, counts] = await Promise.all([base.today(), bigThings(), tasks()])
+      return { ...today, bigThings: things, tasks: counts }
     },
     efforts: base.efforts,
+    prepNote: base.prepNote,
     skills: list,
     runs: runner.runs,
+    runOutput: runner.runOutput,
     runSkill: runner.runSkill,
     pinSkill(skillId, pin) {
       const done = writing.then(async (): Promise<Skill> => {

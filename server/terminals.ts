@@ -6,6 +6,7 @@ import { spawn as spawnPty } from 'node-pty'
 import { WebSocketServer } from 'ws'
 import type { TerminalClientMessage as ClientMessage, TerminalServerMessage as ServerMessage } from '../src/data/types'
 import type { SkillConfig } from './config'
+import { promptWithInput } from './skillRunner'
 import { isLoopbackOrigin } from './origin'
 
 export type TerminalOptions = {
@@ -65,8 +66,9 @@ export function createTerminals(opts: TerminalOptions) {
   const sessions = new Set<{ end: () => Promise<void> }>()
   let stopping = false
 
-  // A plain shell with no skill, else `claude "<prompt>"`. No shell parses the prompt: it goes to claude as one argument.
-  const programFor = async (skillId: string | null): Promise<{ argv: string[] } | { error: string }> => {
+  // A plain shell with no skill, else `claude "<prompt>"`, with the run input added to the prompt.
+  // No shell parses the prompt: it goes to claude as one argument.
+  const programFor = async (skillId: string | null, input: string | null): Promise<{ argv: string[] } | { error: string }> => {
     if (skillId === null) return { argv: opts.shell }
     let skills: SkillConfig[]
     try {
@@ -77,7 +79,7 @@ export function createTerminals(opts: TerminalOptions) {
     const skill = skills.find((s) => s.id === skillId)
     if (!skill) return { error: `No skill with id "${skillId}"` }
     if (skill.mode !== 'terminal') return { error: `${skill.label} runs in the background` }
-    return { argv: [...opts.command, skill.prompt] }
+    return { argv: [...opts.command, promptWithInput(skill.prompt, input ?? undefined).prompt] }
   }
 
   return {
@@ -96,7 +98,7 @@ export function createTerminals(opts: TerminalOptions) {
       // an unhandled error would take down the server.
       const dropSocket = () => socket.destroy()
       socket.on('error', dropSocket)
-      programFor(url.searchParams.get('skill')).then((program) => {
+      programFor(url.searchParams.get('skill'), url.searchParams.get('input')).then((program) => {
         socket.off('error', dropSocket)
         if (socket.destroyed) return
         if (stopping) return refuse(socket, 503, 'Service Unavailable')

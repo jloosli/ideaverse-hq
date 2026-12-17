@@ -21,6 +21,18 @@ describe('server app', () => {
     expect(await get('/api/efforts')).toEqual(await sampleSource.efforts())
   })
 
+  it('GET /api/runs/:id/log returns a run\'s full output as text', async () => {
+    const failed = (await sampleSource.runs()).find((r) => r.logLink)!
+    const res = await app.request(failed.logLink!)
+    expect(res.status).toBe(200)
+    expect(res.headers.get('Content-Type')).toMatch(/^text\/plain/)
+    expect(await res.text()).toBe(await sampleSource.runOutput(failed.id))
+  })
+
+  it('GET /api/runs/:id/log answers 404 for a run with no output file', async () => {
+    expect((await app.request('/api/runs/no-such-run/log')).status).toBe(404)
+  })
+
   it('GET /api/runs?skillId= lists only that skill\'s runs', async () => {
     const runs = (await get('/api/runs?skillId=gmail-triage')) as Run[]
     expect(runs.length).toBeGreaterThan(0)
@@ -34,6 +46,16 @@ describe('server app', () => {
     const run = (await res.json()) as Run
     expect(run).toMatchObject({ skillId, status: 'running' })
     expect(typeof run.id).toBe('string')
+  })
+
+  it('POST /api/skills/:id/run passes the run input from the body', async () => {
+    const skillId = (await sampleSource.skills()).find((s) => s.mode === 'background')!.id
+    const post = (body: string) => app.request(`/api/skills/${skillId}/run`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body })
+    const res = await post(JSON.stringify({ input: 'Weekly standup' }))
+    expect(res.status).toBe(200)
+    expect(await res.json()).toMatchObject({ skillId, status: 'running', input: 'Weekly standup' })
+    expect((await post(JSON.stringify({ input: 42 }))).status).toBe(400)
+    expect((await post('not json')).status).toBe(400)
   })
 
   it('runs only background skills with POST /api/skills/:id/run', async () => {

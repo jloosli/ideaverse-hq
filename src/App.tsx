@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useState } from 'react'
-import { CalendarClock, Clock, FileText, Inbox, Target } from 'lucide-react'
+import { Clock, FileText, ListTodo, Target } from 'lucide-react'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { BigThings } from '@/components/BigThings'
+import { PrepDialog } from '@/components/PrepDialog'
+import { RemainingToday } from '@/components/RemainingToday'
 import { CommandMenu } from '@/components/CommandMenu'
 import { EffortsView } from '@/components/EffortsView'
 import { RecentRuns } from '@/components/RecentRuns'
@@ -11,15 +13,42 @@ import { StatCard } from '@/components/StatCard'
 import { type TerminalSession, TerminalView } from '@/components/TerminalView'
 import { Button } from '@/components/ui/button'
 import { source } from '@/data/source'
-import type { Effort, Meeting, Run, Skill, Today } from '@/data/types'
+import type { CalendarEvent, Effort, NoteStatus, Run, Skill, Today } from '@/data/types'
 import { RunList } from '@/components/RunList'
-import { inboxCards } from '@/lib/inbox'
+import { DAILY_NOTE_SKILL, dailyNoteCard } from '@/lib/note'
+import { type NextStep, triageStale, walkThrough } from '@/lib/nextSteps'
+import { taskCards } from '@/lib/taskCards'
 import { failedScheduledRuns } from '@/lib/runs'
-import { fmtDay, fmtTime } from '@/lib/time'
+import { MEETING_PREP_SKILL, prepInput } from '@/lib/prep'
+import { findSkill, skillLabel } from '@/lib/skills'
+import { fmtDay } from '@/lib/time'
 
 type Loaded = [Today, Skill[], Effort[], Run[]]
 type View = 'today' | 'skills' | 'efforts' | 'terminal'
 const TODOIST_INBOX = 'https://app.todoist.com/app/inbox'
+const TODOIST_TODAY = 'https://app.todoist.com/app/today'
+/** The Daily note card, with a Process now button when the vault has the daily-note skill. */
+function DailyNoteCard({ note, link, runs, now, skill, onRun }: { note: NoteStatus; link: string; runs: Run[]; now: Date; skill?: Skill; onRun: (skill: Skill) => void }) {
+  const card = dailyNoteCard(note, runs, now)
+  return (
+    <StatCard
+      label="Daily note"
+      icon={<FileText className="size-4" />}
+      value={card.value}
+      detail={card.detail}
+      tone={card.stale ? 'caution' : undefined}
+      href={link}
+      action={
+        skill && (
+          <Button variant="outline" size="sm" className="justify-self-start" disabled={card.processing} onClick={() => onRun(skill)}>
+            {card.processing ? 'Processing…' : 'Process now'}
+          </Button>
+        )
+      }
+    />
+  )
+}
+
 const loadAll = (): Promise<Loaded> => Promise.all([source.today(), source.skills(), source.efforts(), source.runs()])
 
 export default function App() {
@@ -34,10 +63,17 @@ export default function App() {
   const [sessions, setSessions] = useState<TerminalSession[]>([])
   const [activeSession, setActiveSession] = useState<string | null>(null)
   const [shellCount, setShellCount] = useState(0)
+  const [prepFor, setPrepFor] = useState<CalendarEvent | null>(null)
+  // Ticks each minute so "3h ago" on the Daily note card and the Remaining today list keep up.
+  const [now, setNow] = useState(() => new Date())
+  useEffect(() => {
+    const t = setInterval(() => setNow(new Date()), 60_000)
+    return () => clearInterval(t)
+  }, [])
 
-  const startSession = (title: string, skillId?: string) => {
+  const startSession = (title: string, skillId?: string, input?: string) => {
     const id = crypto.randomUUID()
-    setSessions((list) => [...list, { id, title, skillId, ended: false }])
+    setSessions((list) => [...list, { id, title, skillId, input, ended: false }])
     setActiveSession(id)
     setView('terminal')
   }
@@ -104,24 +140,29 @@ export default function App() {
     }
   }
 
-  const run = async (skill: Skill) => {
+  // input: what the run works on, added to the skill's prompt. Resolves a background run as it started, or the run of the skill already going.
+  const run = async (skill: Skill, input?: string): Promise<Run | undefined> => {
     setNotice(null)
     try {
-      if (skill.mode === 'terminal') return startSession(skill.label, skill.id)
-      await source.runSkill(skill.id)
+      if (skill.mode === 'terminal') {
+        startSession(skill.label, skill.id, input)
+        return undefined
+      }
+      const started = await source.runSkill(skill.id, input)
       await refreshRuns()
+      return started
     } catch (err) {
       setNotice({ text: `Couldn't run ${skill.label}: ${err instanceof Error ? err.message : String(err)}. Is the server running?`, kind: 'error' })
     }
   }
 
-  // The note lists meetings in any order, so pick the earliest one still ahead.
-  const nextMeeting = today?.meetings
-    .filter((m): m is Meeting & { start: string } => m.start !== undefined && new Date(m.start) > new Date())
-    .reduce<(Meeting & { start: string }) | undefined>((first, m) => (!first || m.start < first.start ? m : first), undefined)
   const stale = efforts.filter((e) => e.daysActive30 === 0).length
   const failedSchedules = failedScheduledRuns(runs)
-  const label = (id: string) => skills.find((s) => s.id === id)?.label ?? id
+  const noteSkill = findSkill(skills, DAILY_NOTE_SKILL)
+  const triage = triageStale(skills)
+  const prepSkill = [findSkill(skills, MEETING_PREP_SKILL)].find((s) => s?.mode === 'background')
+  const runStep = (step: NextStep) => run(step.skill, step.input)
+  const label = (id: string) => skillLabel(skills, id)
 
   return (
     <div className="min-h-screen">
@@ -185,29 +226,37 @@ export default function App() {
               <RunList runs={failedSchedules} label={label} />
             </section>
           )}
-          <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
-            <StatCard label="Inbox" icon={<Inbox className="size-4" />} {...inboxCards(today.inbox).inbox} href={TODOIST_INBOX} />
-            <StatCard label="Stale agent tasks" icon={<Clock className="size-4" />} {...inboxCards(today.inbox).stale} href={TODOIST_INBOX} />
+          <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <StatCard label="Open tasks" icon={<ListTodo className="size-4" />} {...taskCards(today.tasks).open} href={TODOIST_TODAY} />
             <StatCard
-              label="Meetings today"
-              icon={<CalendarClock className="size-4" />}
-              value={today.noteExists ? today.meetings.length : '—'}
-              detail={!today.noteExists ? 'not processed yet' : nextMeeting ? `next: ${nextMeeting.title} at ${fmtTime(nextMeeting.start)}` : 'none left today'}
-              href={today.dailyNoteLink}
+              label="Stale agent tasks"
+              icon={<Clock className="size-4" />}
+              {...taskCards(today.tasks).stale}
+              href={TODOIST_INBOX}
+              action={
+                triage && (
+                  <Button variant="outline" size="sm" className="justify-self-start" disabled={'error' in today.tasks || today.tasks.staleAgent === 0} onClick={() => runStep(triage)}>
+                    Triage
+                  </Button>
+                )
+              }
             />
-            <StatCard
-              label="Daily note"
-              icon={<FileText className="size-4" />}
-              value={today.note.coveredThrough ? fmtTime(today.note.coveredThrough) : '—'}
-              detail={today.note.coveredThrough ? `processed · ${today.note.pendingTranscripts} transcripts pending` : 'not processed yet'}
-              href={today.dailyNoteLink}
-            />
+            <DailyNoteCard note={today.note} link={today.dailyNoteLink} runs={runs} now={now} skill={noteSkill} onRun={run} />
             <StatCard label="Efforts on" icon={<Target className="size-4" />} value={efforts.length} detail={`${stale} untouched in 30 days`} />
           </section>
 
           <section className="grid gap-4 lg:grid-cols-3">
             <div className="grid gap-4 lg:col-span-2">
-              <BigThings things={today.bigThings} />
+              <RemainingToday
+                calendar={today.calendar}
+                now={now}
+                action={(e) => (
+                  <Button variant="outline" size="sm" className="shrink-0" onClick={() => setPrepFor(e)}>
+                    Prep
+                  </Button>
+                )}
+              />
+              <BigThings things={today.bigThings} walkThrough={(item) => walkThrough(skills, item)} onRun={runStep} />
               <RecentRuns runs={runs} skills={skills} />
             </div>
             <SkillPanel skills={skills} runs={runs} onRun={run} onOpenMenu={() => setMenuOpen(true)} />
@@ -224,6 +273,16 @@ export default function App() {
         onClose={closeSession}
         onEnd={endSession}
       />
+
+      {prepFor && (
+        <PrepDialog
+          key={prepFor.id}
+          event={prepFor}
+          runs={runs}
+          onPrepare={prepSkill && ((e) => run(prepSkill, prepInput(e)))}
+          onClose={() => setPrepFor(null)}
+        />
+      )}
 
       <CommandMenu open={menuOpen} setOpen={setMenuOpen} skills={skills} onRun={run} />
     </div>

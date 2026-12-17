@@ -1,0 +1,40 @@
+{
+  "readAt": "2026-03-15T07:30:12-06:00",
+  "date": "2026-03-15",
+  "events": [
+    {
+      "id": "e1",
+      "subject": "Offsite",
+      "start": "2026-03-15T00:00:00-06:00",
+      "end": "2026-03-16T00:00:00-06:00",
+      "allDay": true,
+      "tentative": false
+    },
+    {
+      "id": "e2",
+      "subject": "Weekly Standup",
+      "start": "2026-03-15T09:00:00-06:00",
+      "end": "2026-03-15T09:30:00-06:00",
+      "allDay": false,
+      "tentative": false,
+      "joinUrl": "https://teams.microsoft.com/l/meetup-join/abc"
+    },
+    {
+      "id": "e3",
+      "subject": "Vendor call",
+      "start": "2026-03-15T14:00:00-06:00",
+      "end": "2026-03-15T15:00:00-06:00",
+      "allDay": false,
+      "tentative": true
+    },
+    {
+      "id": "e4",
+      "subject": "Phish",
+      "start": "2026-03-15T16:00:00-06:00",
+      "end": "2026-03-15T16:30:00-06:00",
+      "allDay": false,
+      "tentative": false,
+      "joinUrl": "javascript:alert(1)"
+    }
+  ]
+}

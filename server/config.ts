@@ -40,14 +40,18 @@ export type Config = {
   vaultPath: string
   vaultName: string
   dailyNotes: DailyNotesConfig
-  headings: { meetings: string }
   effortFolders: string[]
   noteStatusFile: string
+  /** Path in the vault to calendar.json, which the meeting-prep skill writes. Defaults to DEFAULT_CALENDAR_FILE. */
+  calendarFile: string
   /** The vault folder that holds one folder per skill, each with a SKILL.md. */
   skillsFolder: string
   /** Ids of the skills pinned to the Today screen. */
   pinnedSkills: string[]
 }
+
+/** Where the meeting-prep skill writes calendar.json when config.local.json doesn't say. */
+export const DEFAULT_CALENDAR_FILE = 'AIOS/Skills/meeting-prep/calendar.json'
 
 export class ConfigError extends Error {}
 
@@ -119,14 +123,13 @@ function patterns(v: unknown, key: string): string[] {
 function parse(raw: unknown): Omit<Config, 'vaultPath'> {
   const o = obj(raw, '(top level)')
   const daily = obj(o.dailyNotes, 'dailyNotes')
-  const headings = obj(o.headings, 'headings')
   if (o.skills !== undefined) fail('skills', 'is no longer read: each skill\'s settings live in its SKILL.md. See the README.')
   return {
     vaultName: str(o.vaultName, 'vaultName'),
     dailyNotes: { folder: str(daily.folder, 'dailyNotes.folder'), filename: patterns(daily.filename, 'dailyNotes.filename') },
-    headings: { meetings: str(headings.meetings, 'headings.meetings') },
     effortFolders: strs(o.effortFolders, 'effortFolders'),
     noteStatusFile: str(o.noteStatusFile, 'noteStatusFile'),
+    calendarFile: o.calendarFile === undefined ? DEFAULT_CALENDAR_FILE : str(o.calendarFile, 'calendarFile'),
     skillsFolder: str(o.skillsFolder, 'skillsFolder'),
     pinnedSkills: o.pinnedSkills === undefined ? [] : strs(o.pinnedSkills, 'pinnedSkills'),
   }

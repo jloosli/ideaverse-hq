@@ -54,7 +54,7 @@ if (prompt === '/write-note') {
   if (prompt === '/stubborn-tool-slow') await new Promise((r) => setTimeout(r, 10_000))
   result('Done, with a tool still running.')
   process.exit(0)
-} else if (prompt === '/args') {
+} else if (prompt.startsWith('/args')) {
   writeFileSync('.fake-claude-args.json', JSON.stringify(args))
   result('Recorded my arguments.')
 } else {

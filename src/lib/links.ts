@@ -1,5 +1,7 @@
+import { isWebLink } from './urls'
+
 /** True for a web page. Other links (obsidian://, todoist://) hand off to an app and leave the page alone. */
-export const isWebLink = (href: string) => /^https?:\/\//i.test(href)
+export { isWebLink }
 
 /**
  * Props for an <a> so a web page opens in a new tab and HQ stays where it is, such as in a pinned tab.
