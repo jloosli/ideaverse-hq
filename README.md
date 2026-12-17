@@ -183,7 +183,7 @@ The card lists the Todoist tasks that are p1, due today or overdue. Each item sh
 
 Two cards count Todoist tasks:
 
-- **Open tasks**: every task that isn't completed, in any project, with "N from agent" underneath: the open tasks labelled `@agent`. It turns red at 30 or more, and links to Todoist's Today view.
+- **Open tasks**: every task that isn't completed, in any project, with "N from agent" underneath: the open tasks labelled `@agent`. It turns amber at 30 or more, and links to Todoist's Today view.
 - **Stale agent tasks**: tasks matching `#Inbox & @agent` added more than 72 hours ago. It turns red at 1 or more. Moving a task out of the Inbox triages it, so a task that keeps its `@agent` label after that doesn't count.
 
 ### When a read fails
