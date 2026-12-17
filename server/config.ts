@@ -52,13 +52,16 @@ export type Config = {
   headings: { meetings: string }
   effortFolders: string[]
   noteStatusFile: string
-  /** Path in the vault to calendar.json, which the meeting-prep skill writes. */
+  /** Path in the vault to calendar.json, which the meeting-prep skill writes. Defaults to DEFAULT_CALENDAR_FILE. */
   calendarFile: string
   /** The vault folder that holds one folder per skill, each with a SKILL.md. */
   skillsFolder: string
   /** Ids of the skills pinned to the Today screen. */
   pinnedSkills: string[]
 }
+
+/** Where the meeting-prep skill writes calendar.json when config.local.json doesn't say. */
+export const DEFAULT_CALENDAR_FILE = 'AIOS/Skills/meeting-prep/calendar.json'
 
 export class ConfigError extends Error {}
 
@@ -138,7 +141,7 @@ function parse(raw: unknown): Omit<Config, 'vaultPath'> {
     headings: { meetings: str(headings.meetings, 'headings.meetings') },
     effortFolders: strs(o.effortFolders, 'effortFolders'),
     noteStatusFile: str(o.noteStatusFile, 'noteStatusFile'),
-    calendarFile: str(o.calendarFile, 'calendarFile'),
+    calendarFile: o.calendarFile === undefined ? DEFAULT_CALENDAR_FILE : str(o.calendarFile, 'calendarFile'),
     skillsFolder: str(o.skillsFolder, 'skillsFolder'),
     pinnedSkills: o.pinnedSkills === undefined ? [] : strs(o.pinnedSkills, 'pinnedSkills'),
   }

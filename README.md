@@ -93,7 +93,7 @@ The server checks both at startup and exits with a message if one is wrong. It s
 | `headings.meetings` | The heading that holds the meeting summaries |
 | `effortFolders` | Folders that hold active efforts |
 | `noteStatusFile` | Path in the vault to the daily-note skill's state file |
-| `calendarFile` | Path in the vault to the `calendar.json` the `meeting-prep` skill writes, e.g. `AIOS/Skills/meeting-prep/calendar.json` |
+| `calendarFile` | Path in the vault to the `calendar.json` the `meeting-prep` skill writes. Optional; defaults to `AIOS/Skills/meeting-prep/calendar.json` |
 | `skillsFolder` | The vault folder with one folder per skill, each holding a `SKILL.md` |
 | `pinnedSkills` | Ids of the skills pinned to the Today screen. The Pin button on the Skills tab rewrites this list. Optional |
 

@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { loadConfig, setPinned } from './config'
+import { DEFAULT_CALENDAR_FILE, loadConfig, setPinned } from './config'
 
 const example = JSON.parse(readFileSync(new URL('../config.example.json', import.meta.url), 'utf8'))
 const env = { VAULT_PATH: '/tmp/test-vault' }
@@ -28,6 +28,14 @@ describe('loadConfig', () => {
   it('treats a missing pinnedSkills as none pinned', () => {
     const { pinnedSkills: _, ...rest } = example
     expect(load(rest).pinnedSkills).toEqual([])
+  })
+
+  it('reads calendarFile from the vault default when the key is missing', () => {
+    const { calendarFile: _, ...rest } = example
+    expect(load(rest).calendarFile).toBe(DEFAULT_CALENDAR_FILE)
+    expect(DEFAULT_CALENDAR_FILE).toBe('AIOS/Skills/meeting-prep/calendar.json')
+    expect(load({ ...example, calendarFile: 'Other/calendar.json' }).calendarFile).toBe('Other/calendar.json')
+    expect(() => load({ ...example, calendarFile: '' })).toThrow(/calendarFile/)
   })
 
   it('says the skills list now lives in the vault', () => {
