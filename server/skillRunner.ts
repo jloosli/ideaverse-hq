@@ -1,10 +1,12 @@
 import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { realpath, stat } from 'node:fs/promises'
+import { createWriteStream, type WriteStream } from 'node:fs'
+import { mkdir, readFile, readdir, realpath, rm, stat } from 'node:fs/promises'
 import path from 'node:path'
 import type { Run, RunTrigger } from '../src/data/types'
 import type { SkillConfig } from './config'
 import { type LoggedRun, openRunLog } from './runLog'
+import { isMissing } from './fs'
 import { obsidianLink } from './obsidian'
 import { failedScheduledRuns } from '../src/lib/runs'
 
@@ -18,8 +20,10 @@ export type SkillRunnerOptions = {
   runLog: string
 }
 
-// How many lines of output a failed run keeps.
+// How many lines of output a failed run keeps in the run log. Its full output is in its output file.
 const TAIL_LINES = 40
+// How long a run's output file is kept.
+const OUTPUT_DAYS = 30
 // How long a run's process group gets to end after SIGTERM, before SIGKILL.
 const KILL_AFTER_MS = 3000
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
@@ -33,9 +37,43 @@ const publicRun = (logged: LoggedRun): Run => {
   return run
 }
 
-/** Starts background skills as `claude -p` in the vault and keeps their runs in the run log. */
+/** The folder beside the run log that holds each run's full output, one file per run id. */
+const outputDirFor = (runLog: string) => path.join(path.dirname(runLog), 'run-output')
+
+/** Deletes output files older than OUTPUT_DAYS. */
+async function pruneOutput(dir: string) {
+  const cutoff = Date.now() - OUTPUT_DAYS * 24 * 60 * 60 * 1000
+  for (const name of await readdir(dir)) {
+    if (!name.endsWith('.log')) continue
+    const file = path.join(dir, name)
+    try {
+      if ((await stat(file)).mtimeMs < cutoff) await rm(file, { force: true })
+    } catch (err) {
+      if (!isMissing(err)) throw err
+    }
+  }
+}
+
+/** Starts background skills as `claude -p` in the vault and keeps their runs in the run log, and each run's full output in a file beside it. */
 export async function createSkillRunner(opts: SkillRunnerOptions) {
   const log = await openRunLog(opts.runLog)
+  const outputDir = outputDirFor(opts.runLog)
+  await mkdir(outputDir, { recursive: true })
+  const prune = () => pruneOutput(outputDir).catch((e) => console.warn(`Could not delete old run output: ${(e as Error).message}`))
+  await prune()
+  // Run ids are UUIDs the runner made. Anything else names no output file, and can't climb out of the folder.
+  const outputFile = (runId: string) => (/^[\w-]+$/.test(runId) ? path.join(outputDir, `${runId}.log`) : undefined)
+  const hasOutput = async (runId: string) => {
+    const file = outputFile(runId)
+    if (!file) return false
+    try {
+      await stat(file)
+      return true
+    } catch {
+      return false
+    }
+  }
+  const withLogLink = async (run: Run): Promise<Run> => ((await hasOutput(run.id)) ? { ...run, logLink: `/api/runs/${run.id}/log` } : run)
   // claude reports real paths, so compare against the vault's real path, not a symlink to it.
   const vaultPath = await realpath(opts.vaultPath)
   const running = new Map<string, LoggedRun>() // by skill id, runs this runner started
@@ -45,7 +83,7 @@ export async function createSkillRunner(opts: SkillRunnerOptions) {
   const children = new Map<string, { kill: () => void; ended: Promise<void> }>() // by run id
   let stopping = false
 
-  async function finish(run: LoggedRun, progress: Progress, exitCode: number | null, startError?: Error) {
+  async function finish(run: LoggedRun, progress: Progress, output: WriteStream, exitCode: number | null, startError?: Error) {
     const denied = [...progress.denied]
     const ok = !startError && exitCode === 0 && !progress.isError && denied.length === 0
     const ended: LoggedRun = { ...run, status: ok ? 'ok' : 'failed', endedAt: new Date().toISOString(), exitCode }
@@ -58,8 +96,10 @@ export async function createSkillRunner(opts: SkillRunnerOptions) {
       else if (stopping) lines.push('Stopped: HQ stopped before the run finished')
       else if (exitCode !== 0) lines.push(`claude exited with code ${exitCode}`)
       for (const tool of denied) lines.push(`Denied tool: ${tool}. Add it to metadata.hq.allowedTools in this skill's SKILL.md.`)
+      for (const line of lines.slice(progress.lines.length)) output.write(line + '\n')
       ended.tail = lines.slice(-TAIL_LINES).join('\n')
     }
+    await new Promise<void>((done) => output.end(done))
     running.delete(run.skillId)
     await log.save(ended)
   }
@@ -78,7 +118,19 @@ export async function createSkillRunner(opts: SkillRunnerOptions) {
       const all = await log.list()
       const latest = all.filter((r) => skillId === undefined || r.skillId === skillId).slice(0, LIST_LIMIT)
       if (skillId === undefined) for (const failed of failedScheduledRuns(all)) if (!latest.includes(failed)) latest.push(failed)
-      return latest.map(publicRun)
+      return Promise.all(latest.map((r) => withLogLink(publicRun(r))))
+    },
+
+    /** A run's full output, or undefined when it has no output file (a terminal run, a run older than 30 days). */
+    async runOutput(runId: string): Promise<string | undefined> {
+      const file = outputFile(runId)
+      if (!file) return undefined
+      try {
+        return await readFile(file, 'utf8')
+      } catch (err) {
+        if (isMissing(err)) return undefined
+        throw err
+      }
     },
 
     runSkill: async (skillId: string, trigger: RunTrigger = 'click'): Promise<Run> => (await start(skillId, trigger)).run,
@@ -158,7 +210,11 @@ export async function createSkillRunner(opts: SkillRunnerOptions) {
         const gone = Date.now() + KILL_AFTER_MS
         while (groupAlive() && Date.now() < gone) await sleep(50)
       })())
-    const progress = new Progress(vaultPath)
+    void prune()
+    // Every readable line goes to the run's output file as it arrives.
+    const output = createWriteStream(path.join(outputDir, `${run.id}.log`))
+    output.on('error', (e) => console.warn(`Could not write the output of run ${run.id}: ${e.message}`))
+    const progress = new Progress(vaultPath, (line) => output.write(line + '\n'))
     child.stdout.setEncoding('utf8').on('data', (chunk: string) => progress.stdout(chunk))
     child.stderr.setEncoding('utf8').on('data', (chunk: string) => progress.stderr(chunk))
     let settled = false
@@ -170,7 +226,7 @@ export async function createSkillRunner(opts: SkillRunnerOptions) {
       progress.flush()
       // The run is over only once its whole group has ended.
       endGroup()
-        .then(() => finish(run, progress, code, err))
+        .then(() => finish(run, progress, output, code, err))
         .catch((e) => console.error(`Could not record run ${run.id}: ${(e as Error).message}`))
         .finally(() => {
           children.delete(run.id)
@@ -206,9 +262,11 @@ class Progress {
   isError = false
   private partial = { out: '', err: '' }
   private vaultPath: string
+  private onLine: (line: string) => void
 
-  constructor(vaultPath: string) {
+  constructor(vaultPath: string, onLine: (line: string) => void) {
     this.vaultPath = vaultPath
+    this.onLine = onLine
   }
 
   stdout(chunk: string) {
@@ -232,7 +290,11 @@ class Progress {
   }
 
   private add(text: string) {
-    for (const line of text.split('\n')) if (line.trim()) this.lines.push(line)
+    for (const line of text.split('\n')) {
+      if (!line.trim()) continue
+      this.lines.push(line)
+      this.onLine(line)
+    }
     // Keep memory bounded on long runs; the tail only needs the end.
     if (this.lines.length > TAIL_LINES * 4) this.lines.splice(0, this.lines.length - TAIL_LINES)
   }

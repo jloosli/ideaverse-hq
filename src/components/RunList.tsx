@@ -18,9 +18,15 @@ export const RunStatusIcon = ({ status }: { status: Run['status'] }) => (
   </>
 )
 
-/** Runs newest first, each with its time, the note it wrote, and the output of a failed run. label names the skill when the list mixes skills. */
+/** Runs newest first, each with its time and the note it wrote. A failed run shows its last lines, open until hidden, and a link to its full log. label names the skill when the list mixes skills. */
 export function RunList({ runs, label }: { runs: Run[]; label?: (skillId: string) => string }) {
-  const [open, setOpen] = useState<string | null>(null)
+  const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set())
+  const toggle = (id: string) =>
+    setHidden((h) => {
+      const next = new Set(h)
+      if (!next.delete(id)) next.add(id)
+      return next
+    })
   return (
     <ul className="divide-y divide-border">
       {runs.map((r) => (
@@ -43,13 +49,18 @@ export function RunList({ runs, label }: { runs: Run[]; label?: (skillId: string
                 note <ArrowUpRight className="size-3.5" />
               </a>
             )}
+            {r.logLink && r.status !== 'running' && (
+              <a href={r.logLink} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1 text-muted-foreground hover:text-foreground">
+                full log <ArrowUpRight className="size-3.5" />
+              </a>
+            )}
             {r.tail && (
-              <button onClick={() => setOpen(open === r.id ? null : r.id)} className="text-muted-foreground hover:text-foreground">
-                {open === r.id ? 'hide' : 'output'}
+              <button onClick={() => toggle(r.id)} className="text-muted-foreground hover:text-foreground">
+                {hidden.has(r.id) ? 'output' : 'hide'}
               </button>
             )}
           </div>
-          {open === r.id && r.tail && <pre className="mt-2 overflow-x-auto rounded-md bg-muted p-3 text-xs">{r.tail}</pre>}
+          {r.tail && !hidden.has(r.id) && <pre className="mt-2 overflow-x-auto rounded-md bg-muted p-3 text-xs">{r.tail}</pre>}
         </li>
       ))}
     </ul>

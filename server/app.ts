@@ -24,6 +24,11 @@ export function createApp(source: DataSource, { terminalToken }: { terminalToken
   app.get('/api/today', async (c) => c.json(await source.today()))
   app.get('/api/skills', async (c) => c.json(await source.skills()))
   app.get('/api/runs', async (c) => c.json(await source.runs(c.req.query('skillId'))))
+  app.get('/api/runs/:id/log', async (c) => {
+    const output = await source.runOutput(c.req.param('id'))
+    if (output === undefined) return c.json({ error: 'No output file for this run' }, 404)
+    return c.text(output)
+  })
   app.get('/api/efforts', async (c) => c.json(await source.efforts()))
   app.post('/api/skills/:id/run', async (c) => {
     const skill = await skillFor(c.req.param('id'), 'background')

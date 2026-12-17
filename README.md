@@ -130,6 +130,8 @@ The block sits under `metadata` because skill tooling, such as skill-creator's v
 
 macOS runs scheduled skills through launchd, whether HQ is open or not. A scheduled run goes in the same run log as a click, so it shows in Recent runs, marked with an alarm clock. If a skill's latest scheduled run failed, Today shows it until a later run of that skill succeeds.
 
+Every background run, clicked or scheduled, saves its full output to `~/.ideaverse-hq/run-output/<run id>.log`, beside the run log. HQ deletes these files after 30 days. A failed run shows its last lines in Recent runs and the skill history, with a link to the full log. A terminal run has no file: its output is in the Terminal tab.
+
 1. Add a schedule to the skill's `metadata.hq`:
 
    ```yaml

@@ -21,6 +21,18 @@ describe('server app', () => {
     expect(await get('/api/efforts')).toEqual(await sampleSource.efforts())
   })
 
+  it('GET /api/runs/:id/log returns a run\'s full output as text', async () => {
+    const failed = (await sampleSource.runs()).find((r) => r.logLink)!
+    const res = await app.request(failed.logLink!)
+    expect(res.status).toBe(200)
+    expect(res.headers.get('Content-Type')).toMatch(/^text\/plain/)
+    expect(await res.text()).toBe(await sampleSource.runOutput(failed.id))
+  })
+
+  it('GET /api/runs/:id/log answers 404 for a run with no output file', async () => {
+    expect((await app.request('/api/runs/no-such-run/log')).status).toBe(404)
+  })
+
   it('GET /api/runs?skillId= lists only that skill\'s runs', async () => {
     const runs = (await get('/api/runs?skillId=gmail-triage')) as Run[]
     expect(runs.length).toBeGreaterThan(0)

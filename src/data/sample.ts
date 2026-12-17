@@ -41,8 +41,12 @@ let skills: Skill[] = [
 
 let runs: Run[] = [
   { id: 'r2', skillId: 'daily-note-processor', status: 'ok', trigger: 'schedule', startedAt: iso(7), endedAt: iso(7, 2), outputLink: 'obsidian://open' },
-  { id: 'r1', skillId: 'gmail-triage', status: 'failed', trigger: 'click', startedAt: iso(-17), endedAt: iso(-17, 1), tail: 'gws: token expired. Run gws auth login.' },
+  { id: 'r1', skillId: 'gmail-triage', status: 'failed', trigger: 'click', startedAt: iso(-17), endedAt: iso(-17, 1), tail: 'gws: token expired. Run gws auth login.', logLink: '/api/runs/r1/log' },
 ]
+
+const outputs: Record<string, string> = {
+  r1: '→ Bash gws gmail list\n✗ gws: token expired. Run gws auth login.\nclaude exited with code 1\n',
+}
 
 const effort = (name: string, folder: string, rank: number, lastTouched: string | null, daysActive30: number): Effort =>
   ({ name, folder, link: `obsidian://open?file=${encodeURIComponent(`${folder}/${name}.md`)}`, rank, lastTouched, daysActive30 })
@@ -62,6 +66,7 @@ export const sampleSource: DataSource = {
   today: () => wait(today),
   skills: () => wait(skills),
   runs: (skillId) => wait(runs.filter((r) => skillId === undefined || r.skillId === skillId)),
+  runOutput: (runId) => wait(outputs[runId]),
   efforts: () => wait(efforts),
   async runSkill(skillId) {
     const run: Run = { id: crypto.randomUUID(), skillId, status: 'running', trigger: 'click', startedAt: new Date().toISOString() }

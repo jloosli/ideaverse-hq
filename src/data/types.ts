@@ -54,6 +54,7 @@ export type Run = {
   endedAt?: string
   outputLink?: string // obsidian:// link to the note the run wrote
   tail?: string // last lines of output, kept for failed runs
+  logLink?: string // where HQ serves the run's full output, while its file is kept
 }
 
 export type Effort = {
@@ -88,6 +89,8 @@ export interface DataSource {
   skills(): Promise<Skill[]>
   /** The latest runs, newest first: of every skill, or of the one named. */
   runs(skillId?: string): Promise<Run[]>
+  /** A background run's full output, or undefined when HQ has no file for it. */
+  runOutput(runId: string): Promise<string | undefined>
   efforts(): Promise<Effort[]>
   runSkill(skillId: string): Promise<Run>
   /** Pins a skill to the Today screen, or unpins it. Resolves the skill as it now is. */
