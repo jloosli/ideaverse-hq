@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { CalendarClock, Clock, FileText, Inbox, Target } from 'lucide-react'
+import { CalendarClock, Clock, FileText, ListTodo, Target } from 'lucide-react'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { BigThings } from '@/components/BigThings'
 import { CommandMenu } from '@/components/CommandMenu'
@@ -13,13 +13,15 @@ import { Button } from '@/components/ui/button'
 import { source } from '@/data/source'
 import type { Effort, Meeting, Run, Skill, Today } from '@/data/types'
 import { RunList } from '@/components/RunList'
-import { inboxCards } from '@/lib/inbox'
+import { DAILY_NOTE_SKILL, dailyNoteCard } from '@/lib/note'
+import { taskCards } from '@/lib/taskCards'
 import { failedScheduledRuns } from '@/lib/runs'
 import { fmtDay, fmtTime } from '@/lib/time'
 
 type Loaded = [Today, Skill[], Effort[], Run[]]
 type View = 'today' | 'skills' | 'efforts' | 'terminal'
 const TODOIST_INBOX = 'https://app.todoist.com/app/inbox'
+const TODOIST_TODAY = 'https://app.todoist.com/app/today'
 const loadAll = (): Promise<Loaded> => Promise.all([source.today(), source.skills(), source.efforts(), source.runs()])
 
 export default function App() {
@@ -34,6 +36,12 @@ export default function App() {
   const [sessions, setSessions] = useState<TerminalSession[]>([])
   const [activeSession, setActiveSession] = useState<string | null>(null)
   const [shellCount, setShellCount] = useState(0)
+  // Ticks each minute so "3h ago" on the Daily note card keeps up.
+  const [now, setNow] = useState(() => new Date())
+  useEffect(() => {
+    const t = setInterval(() => setNow(new Date()), 60_000)
+    return () => clearInterval(t)
+  }, [])
 
   const startSession = (title: string, skillId?: string, input?: string) => {
     const id = crypto.randomUUID()
@@ -122,6 +130,8 @@ export default function App() {
     .reduce<(Meeting & { start: string }) | undefined>((first, m) => (!first || m.start < first.start ? m : first), undefined)
   const stale = efforts.filter((e) => e.daysActive30 === 0).length
   const failedSchedules = failedScheduledRuns(runs)
+  const noteCard = today && dailyNoteCard(today.note, runs, now)
+  const noteSkill = skills.find((s) => s.id === DAILY_NOTE_SKILL)
   const label = (id: string) => skills.find((s) => s.id === id)?.label ?? id
 
   return (
@@ -187,8 +197,8 @@ export default function App() {
             </section>
           )}
           <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
-            <StatCard label="Inbox" icon={<Inbox className="size-4" />} {...inboxCards(today.inbox).inbox} href={TODOIST_INBOX} />
-            <StatCard label="Stale agent tasks" icon={<Clock className="size-4" />} {...inboxCards(today.inbox).stale} href={TODOIST_INBOX} />
+            <StatCard label="Open tasks" icon={<ListTodo className="size-4" />} {...taskCards(today.tasks).open} href={TODOIST_TODAY} />
+            <StatCard label="Stale agent tasks" icon={<Clock className="size-4" />} {...taskCards(today.tasks).stale} href={TODOIST_INBOX} />
             <StatCard
               label="Meetings today"
               icon={<CalendarClock className="size-4" />}
@@ -199,9 +209,17 @@ export default function App() {
             <StatCard
               label="Daily note"
               icon={<FileText className="size-4" />}
-              value={today.note.coveredThrough ? fmtTime(today.note.coveredThrough) : '—'}
-              detail={today.note.coveredThrough ? `processed · ${today.note.pendingTranscripts} transcripts pending` : 'not processed yet'}
+              value={noteCard!.value}
+              detail={noteCard!.detail}
+              caution={noteCard!.stale}
               href={today.dailyNoteLink}
+              action={
+                noteSkill && (
+                  <Button variant="outline" size="sm" className="justify-self-start" disabled={noteCard!.processing} onClick={() => run(noteSkill)}>
+                    {noteCard!.processing ? 'Processing…' : 'Process now'}
+                  </Button>
+                )
+              }
             />
             <StatCard label="Efforts on" icon={<Target className="size-4" />} value={efforts.length} detail={`${stale} untouched in 30 days`} />
           </section>

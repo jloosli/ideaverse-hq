@@ -164,12 +164,12 @@ Try it with `npm run skill -- <id>` under launchd's environment: `env -i HOME="$
 The server re-reads the vault on every request. "Today" is the local date on the machine running the server.
 
 - **Meetings today**: one per subheading under `headings.meetings`, or one per list item when there are none. When an item starts with bold text (`**9:00am — Standup** | Attendees: …`), only the bold part is read. A leading time (`09:00 Standup`, `2:30 pm – Review`) becomes the start time. When today's note doesn't exist yet the card shows "not processed yet".
-- **Daily note**: `coveredThrough` and the number of `pendingTranscripts` from `noteStatusFile`. A missing file reads as not processed.
+- **Daily note**: `coveredThrough` and the number of `pendingTranscripts` from `noteStatusFile`. A missing file reads as not processed. The card shows how long ago `coveredThrough` was, in amber when that is over 4 hours on a weekday. Its **Process now** button runs `daily-note-processor`, and is off while a run of it is going.
 - **Efforts**: every note directly inside `effortFolders`. `rank` comes from frontmatter. A daily note touches an effort when it has a `[[wikilink]]` to the effort's filename or one of its `aliases`; links in code don't count.
 
 ## Todoist
 
-The Big Things Today card and the Inbox cards read Todoist. HQ asks Todoist on every page load, with no cache. Tasks come from the vault's skills and from you; HQ doesn't read tasks in daily notes.
+The Big Things Today card, the Open tasks card and the Stale agent tasks card read Todoist. HQ asks Todoist on every page load, with no cache. Tasks come from the vault's skills and from you; HQ doesn't read tasks in daily notes.
 
 The server reads the API token from the macOS Keychain, not from `.env`. Copy the token from Todoist's Settings → Integrations → Developer, then add it:
 
@@ -183,16 +183,16 @@ security add-generic-password -s todoist-api-token -a "$USER" -w
 
 The card lists the Todoist tasks that are p1, due today or overdue. Each item shows the task (linked to Todoist), its project, when it's due ("overdue", "today" or the date) and its source: the first link in the task's description, labelled with its link text. Overdue tasks come first, oldest first, then today's, then p1 tasks with no due date, then p1 tasks due later.
 
-### Inbox
+### Open tasks and stale agent tasks
 
-Two cards count the Todoist Inbox:
+Two cards count Todoist tasks:
 
-- **Inbox**: tasks matching `#Inbox`, with "N from agent" underneath: tasks matching `#Inbox & @agent`. It turns red at 30 or more.
+- **Open tasks**: every task that isn't completed, in any project, with "N from agent" underneath: the open tasks labelled `@agent`. It turns amber at 30 or more, and links to Todoist's Today view.
 - **Stale agent tasks**: tasks matching `#Inbox & @agent` added more than 72 hours ago. It turns red at 1 or more. Moving a task out of the Inbox triages it, so a task that keeps its `@agent` label after that doesn't count.
 
 ### When a read fails
 
-Big Things Today shows one message instead of the list. The Inbox cards show "—" and the same message:
+Big Things Today shows one message instead of the list. The Open tasks and Stale agent tasks cards show "—" and the same message:
 
 - **No Todoist token on this Mac**: the Keychain item is missing.
 - **Todoist rejected the token**: Todoist answered 401. Replace the token.
