@@ -14,6 +14,7 @@ const config: VaultConfig = {
   headings: { meetings: '## Log' },
   effortFolders: ['Efforts/Active'],
   noteStatusFile: '.claude/state/daily-note.json',
+  calendarFile: 'AIOS/Skills/meeting-prep/calendar.json',
 }
 
 // 22:30 on Sunday 15 March in Denver, already Monday 16 March in UTC.
@@ -72,6 +73,28 @@ describe('GET /api/today from the vault', () => {
     const today = (await get('/api/today', SUNDAY_NIGHT, { ...config, dailyNotes: { folder: 'ByYear', filename: ['YYYY/YYYY-MM-DD.md'] } })) as Today
     expect(today.meetings).toEqual([{ title: 'Filed by year' }])
     expect(today.dailyNoteLink).toBe('obsidian://open?vault=Test%20Vault&file=ByYear%2F2026%2F2026-03-15.md')
+  })
+
+  it('reads today\'s calendar events, with times as UTC ISO times', async () => {
+    const today = (await get('/api/today')) as Today
+    expect(today.calendar).toEqual({
+      readAt: '2026-03-15T13:30:12.000Z',
+      events: [
+        { id: 'e1', subject: 'Offsite', start: '2026-03-15T06:00:00.000Z', end: '2026-03-16T06:00:00.000Z', allDay: true, tentative: false },
+        { id: 'e2', subject: 'Weekly Standup', start: '2026-03-15T15:00:00.000Z', end: '2026-03-15T15:30:00.000Z', allDay: false, tentative: false, joinUrl: 'https://teams.microsoft.com/l/meetup-join/abc' },
+        { id: 'e3', subject: 'Vendor call', start: '2026-03-15T20:00:00.000Z', end: '2026-03-15T21:00:00.000Z', allDay: false, tentative: true },
+      ],
+    })
+  })
+
+  it('has no calendar when the file is missing', async () => {
+    const today = (await get('/api/today', SUNDAY_NIGHT, { ...config, calendarFile: 'no/such/calendar.json' })) as Today
+    expect(today.calendar).toBeNull()
+  })
+
+  it('has no calendar when the file is for another day', async () => {
+    const today = (await get('/api/today', SUNDAY_NIGHT, { ...config, calendarFile: 'AIOS/Skills/meeting-prep/old-calendar.json' })) as Today
+    expect(today.calendar).toBeNull()
   })
 
   it('treats a missing state file as not processed', async () => {
