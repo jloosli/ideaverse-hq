@@ -11,10 +11,10 @@ const skills: SkillConfig[] = [
 ]
 
 const sampleBigThings = async () => (await sampleSource.today()).bigThings
-const sampleInbox = async () => (await sampleSource.today()).inbox
+const sampleTasks = async () => (await sampleSource.today()).tasks
 
 describe('server with a config', () => {
-  const app = createApp(configuredSource(sampleSource, { skills: async () => skills, pinned: ['alpha'], runner: sampleSource, bigThings: sampleBigThings, inbox: sampleInbox }))
+  const app = createApp(configuredSource(sampleSource, { skills: async () => skills, pinned: ['alpha'], runner: sampleSource, bigThings: sampleBigThings, tasks: sampleTasks }))
 
   it('GET /api/skills returns the vault skills with their pins', async () => {
     const body = await (await app.request('/api/skills')).json()
@@ -30,13 +30,13 @@ describe('server with a config', () => {
   })
 
   it('puts the Todoist reads on today, failed ones included', async () => {
-    const inbox = { total: 31, fromAgent: 5, staleAgent: 2 }
-    const reading = createApp(configuredSource(sampleSource, { skills: async () => skills, pinned: [], runner: sampleSource, bigThings: sampleBigThings, inbox: async () => inbox }))
-    expect(await (await reading.request('/api/today')).json()).toMatchObject({ inbox })
+    const tasks = { open: 31, fromAgent: 5, staleAgent: 2 }
+    const reading = createApp(configuredSource(sampleSource, { skills: async () => skills, pinned: [], runner: sampleSource, bigThings: sampleBigThings, tasks: async () => tasks }))
+    expect(await (await reading.request('/api/today')).json()).toMatchObject({ tasks })
     const unreachable = { error: 'Todoist unreachable' }
-    const failing = createApp(configuredSource(sampleSource, { skills: async () => skills, pinned: [], runner: sampleSource, bigThings: async () => unreachable, inbox: async () => unreachable }))
+    const failing = createApp(configuredSource(sampleSource, { skills: async () => skills, pinned: [], runner: sampleSource, bigThings: async () => unreachable, tasks: async () => unreachable }))
     const today = await (await failing.request('/api/today')).json()
-    expect(today).toMatchObject({ meetings: (await sampleSource.today()).meetings, bigThings: unreachable, inbox: unreachable })
+    expect(today).toMatchObject({ meetings: (await sampleSource.today()).meetings, bigThings: unreachable, tasks: unreachable })
   })
 
   it('POST /api/skills/:id/run returns 404 for a sample skill that is not in config', async () => {
@@ -55,7 +55,7 @@ describe('pinning a skill', () => {
   const start = (file: ReturnType<typeof fakeFile>) => {
     const config = loadConfig({ env: { VAULT_PATH: '/vault' }, readFile: () => file.text })
     const vaultSkills = [{ ...skills[0], id: 'daily-note' }, { ...skills[1], id: 'weekly-review' }]
-    return createApp(configuredSource(sampleSource, { skills: async () => vaultSkills, pinned: config.pinnedSkills, runner: sampleSource, bigThings: sampleBigThings, inbox: sampleInbox, configFile: file }))
+    return createApp(configuredSource(sampleSource, { skills: async () => vaultSkills, pinned: config.pinnedSkills, runner: sampleSource, bigThings: sampleBigThings, tasks: sampleTasks, configFile: file }))
   }
   const pin = (app: ReturnType<typeof createApp>, id: string, body: unknown, headers: Record<string, string> = {}) =>
     app.request(`/api/skills/${id}/pin`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body) })

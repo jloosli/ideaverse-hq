@@ -12,8 +12,8 @@ import { itemText, parseNote, section, wikilinkTargets } from './markdown'
 
 export type VaultConfig = Omit<Config, 'skillsFolder' | 'pinnedSkills'>
 export type Clock = () => Date
-/** Today as the vault knows it. Big Things and the Inbox counts come from Todoist. */
-export type VaultToday = Omit<Today, 'bigThings' | 'inbox'>
+/** Today as the vault knows it. Big Things and the open task counts come from Todoist. */
+export type VaultToday = Omit<Today, 'bigThings' | 'tasks'>
 export type VaultSource = { today(): Promise<VaultToday> } & Pick<DataSource, 'efforts'>
 
 // "09:00 Standup", "2:30 pm – Review", "09:00-09:30: Planning"

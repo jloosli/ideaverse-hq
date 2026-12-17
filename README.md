@@ -165,7 +165,7 @@ The server re-reads the vault on every request. "Today" is the local date on the
 
 ## Todoist
 
-The Big Things Today card and the Inbox cards read Todoist. HQ asks Todoist on every page load, with no cache. Tasks come from the vault's skills and from you; HQ doesn't read tasks in daily notes.
+The Big Things Today card, the Open tasks card and the Stale agent tasks card read Todoist. HQ asks Todoist on every page load, with no cache. Tasks come from the vault's skills and from you; HQ doesn't read tasks in daily notes.
 
 The server reads the API token from the macOS Keychain, not from `.env`. Copy the token from Todoist's Settings → Integrations → Developer, then add it:
 
@@ -179,16 +179,16 @@ security add-generic-password -s todoist-api-token -a "$USER" -w
 
 The card lists the Todoist tasks that are p1, due today or overdue. Each item shows the task (linked to Todoist), its project, when it's due ("overdue", "today" or the date) and its source: the first link in the task's description, labelled with its link text. Overdue tasks come first, oldest first, then today's, then p1 tasks with no due date, then p1 tasks due later.
 
-### Inbox
+### Open tasks and stale agent tasks
 
-Two cards count the Todoist Inbox:
+Two cards count Todoist tasks:
 
-- **Inbox**: tasks matching `#Inbox`, with "N from agent" underneath: tasks matching `#Inbox & @agent`. It turns red at 30 or more.
+- **Open tasks**: every task that isn't completed, in any project, with "N from agent" underneath: the open tasks labelled `@agent`. It turns red at 30 or more, and links to Todoist's Today view.
 - **Stale agent tasks**: tasks matching `#Inbox & @agent` added more than 72 hours ago. It turns red at 1 or more. Moving a task out of the Inbox triages it, so a task that keeps its `@agent` label after that doesn't count.
 
 ### When a read fails
 
-Big Things Today shows one message instead of the list. The Inbox cards show "—" and the same message:
+Big Things Today shows one message instead of the list. The Open tasks and Stale agent tasks cards show "—" and the same message:
 
 - **No Todoist token on this Mac**: the Keychain item is missing.
 - **Todoist rejected the token**: Todoist answered 401. Replace the token.
