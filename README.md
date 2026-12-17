@@ -183,14 +183,14 @@ security add-generic-password -s todoist-api-token -a "$USER" -w
 
 ### Big Things Today
 
-The card lists the Todoist tasks that are p1, due today or overdue. Each item shows the task (linked to Todoist), its project, when it's due ("overdue", "today" or the date) and its source: the first link in the task's description, labelled with its link text. Overdue tasks come first, oldest first, then today's, then p1 tasks with no due date, then p1 tasks due later.
+The card lists the Todoist tasks that are p1, due today or overdue. Each item shows the task (linked to Todoist), its project, when it's due ("overdue", "today" or the date) and its source: the first link in the task's description, labelled with its link text. Overdue tasks come first, oldest first, then today's, then p1 tasks with no due date, then p1 tasks due later. Each item's **Walk through** button runs `task-walkthrough` in the Terminal tab with the task's Todoist link as its run input.
 
 ### Open tasks and stale agent tasks
 
 Two cards count Todoist tasks:
 
 - **Open tasks**: every task that isn't completed, in any project, with "N from agent" underneath: the open tasks labelled `@agent`. It turns amber at 30 or more, and links to Todoist's Today view.
-- **Stale agent tasks**: tasks matching `#Inbox & @agent` added more than 72 hours ago. It turns red at 1 or more. Moving a task out of the Inbox triages it, so a task that keeps its `@agent` label after that doesn't count.
+- **Stale agent tasks**: tasks matching `#Inbox & @agent` added more than 72 hours ago. It turns red at 1 or more. Moving a task out of the Inbox triages it, so a task that keeps its `@agent` label after that doesn't count. Its **Triage** button runs `task-walkthrough` in the Terminal tab with the run input "only the @agent tasks in the Inbox older than 72 hours". The button is off when there are none.
 
 ### When a read fails
 
