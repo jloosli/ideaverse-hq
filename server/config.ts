@@ -30,15 +30,6 @@ export const localConfigFile = {
 export type SkillConfig = Omit<Skill, 'pinned'> & { prompt: string; allowedTools?: string[] }
 
 /** The part of a skill the browser sees. Prompts and tool lists stay on the server. */
-/**
- * The prompt claude gets for a run: the skill's prompt, plus the run input on its own line when there is any.
- * Blank input counts as none, so the result is undefined input.
- */
-export function promptWithInput(prompt: string, input?: string): { prompt: string; input?: string } {
-  const text = input?.trim()
-  return text ? { prompt: `${prompt}\n\nWork on this: ${text}`, input: text } : { prompt }
-}
-
 export const toPublicSkill = ({ id, label, description, mode, schedule }: SkillConfig, pinned: boolean): Skill =>
   schedule ? { id, label, description, mode, pinned, schedule } : { id, label, description, mode, pinned }
 
@@ -49,13 +40,10 @@ export type Config = {
   vaultPath: string
   vaultName: string
   dailyNotes: DailyNotesConfig
-  headings: { meetings: string }
   effortFolders: string[]
   noteStatusFile: string
   /** Path in the vault to calendar.json, which the meeting-prep skill writes. Defaults to DEFAULT_CALENDAR_FILE. */
   calendarFile: string
-  /** Vault folder of the meeting-prep skill's prep notes. Defaults to DEFAULT_MEETING_PREP_FOLDER. */
-  meetingPrepFolder: string
   /** The vault folder that holds one folder per skill, each with a SKILL.md. */
   skillsFolder: string
   /** Ids of the skills pinned to the Today screen. */
@@ -64,9 +52,6 @@ export type Config = {
 
 /** Where the meeting-prep skill writes calendar.json when config.local.json doesn't say. */
 export const DEFAULT_CALENDAR_FILE = 'AIOS/Skills/meeting-prep/calendar.json'
-
-/** Where the meeting-prep skill writes its prep notes when config.local.json doesn't say. */
-export const DEFAULT_MEETING_PREP_FOLDER = '.meeting-prep'
 
 export class ConfigError extends Error {}
 
@@ -138,16 +123,13 @@ function patterns(v: unknown, key: string): string[] {
 function parse(raw: unknown): Omit<Config, 'vaultPath'> {
   const o = obj(raw, '(top level)')
   const daily = obj(o.dailyNotes, 'dailyNotes')
-  const headings = obj(o.headings, 'headings')
   if (o.skills !== undefined) fail('skills', 'is no longer read: each skill\'s settings live in its SKILL.md. See the README.')
   return {
     vaultName: str(o.vaultName, 'vaultName'),
     dailyNotes: { folder: str(daily.folder, 'dailyNotes.folder'), filename: patterns(daily.filename, 'dailyNotes.filename') },
-    headings: { meetings: str(headings.meetings, 'headings.meetings') },
     effortFolders: strs(o.effortFolders, 'effortFolders'),
     noteStatusFile: str(o.noteStatusFile, 'noteStatusFile'),
     calendarFile: o.calendarFile === undefined ? DEFAULT_CALENDAR_FILE : str(o.calendarFile, 'calendarFile'),
-    meetingPrepFolder: o.meetingPrepFolder === undefined ? DEFAULT_MEETING_PREP_FOLDER : str(o.meetingPrepFolder, 'meetingPrepFolder'),
     skillsFolder: str(o.skillsFolder, 'skillsFolder'),
     pinnedSkills: o.pinnedSkills === undefined ? [] : strs(o.pinnedSkills, 'pinnedSkills'),
   }

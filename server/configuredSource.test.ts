@@ -36,7 +36,7 @@ describe('server with a config', () => {
     const unreachable = { error: 'Todoist unreachable' }
     const failing = createApp(configuredSource(sampleSource, { skills: async () => skills, pinned: [], runner: sampleSource, bigThings: async () => unreachable, tasks: async () => unreachable }))
     const today = await (await failing.request('/api/today')).json()
-    expect(today).toMatchObject({ meetings: (await sampleSource.today()).meetings, bigThings: unreachable, tasks: unreachable })
+    expect(today).toMatchObject({ calendar: (await sampleSource.today()).calendar, bigThings: unreachable, tasks: unreachable })
   })
 
   it('POST /api/skills/:id/run returns 404 for a sample skill that is not in config', async () => {

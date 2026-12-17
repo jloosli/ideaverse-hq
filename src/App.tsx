@@ -13,19 +13,42 @@ import { StatCard } from '@/components/StatCard'
 import { type TerminalSession, TerminalView } from '@/components/TerminalView'
 import { Button } from '@/components/ui/button'
 import { source } from '@/data/source'
-import type { CalendarEvent, Effort, Run, Skill, Today } from '@/data/types'
+import type { CalendarEvent, Effort, NoteStatus, Run, Skill, Today } from '@/data/types'
 import { RunList } from '@/components/RunList'
 import { DAILY_NOTE_SKILL, dailyNoteCard } from '@/lib/note'
 import { type NextStep, triageStale, walkThrough } from '@/lib/nextSteps'
 import { taskCards } from '@/lib/taskCards'
 import { failedScheduledRuns } from '@/lib/runs'
 import { MEETING_PREP_SKILL, prepInput } from '@/lib/prep'
+import { findSkill, skillLabel } from '@/lib/skills'
 import { fmtDay } from '@/lib/time'
 
 type Loaded = [Today, Skill[], Effort[], Run[]]
 type View = 'today' | 'skills' | 'efforts' | 'terminal'
 const TODOIST_INBOX = 'https://app.todoist.com/app/inbox'
 const TODOIST_TODAY = 'https://app.todoist.com/app/today'
+/** The Daily note card, with a Process now button when the vault has the daily-note skill. */
+function DailyNoteCard({ note, link, runs, now, skill, onRun }: { note: NoteStatus; link: string; runs: Run[]; now: Date; skill?: Skill; onRun: (skill: Skill) => void }) {
+  const card = dailyNoteCard(note, runs, now)
+  return (
+    <StatCard
+      label="Daily note"
+      icon={<FileText className="size-4" />}
+      value={card.value}
+      detail={card.detail}
+      tone={card.stale ? 'caution' : undefined}
+      href={link}
+      action={
+        skill && (
+          <Button variant="outline" size="sm" className="justify-self-start" disabled={card.processing} onClick={() => onRun(skill)}>
+            {card.processing ? 'Processing…' : 'Process now'}
+          </Button>
+        )
+      }
+    />
+  )
+}
+
 const loadAll = (): Promise<Loaded> => Promise.all([source.today(), source.skills(), source.efforts(), source.runs()])
 
 export default function App() {
@@ -135,12 +158,11 @@ export default function App() {
 
   const stale = efforts.filter((e) => e.daysActive30 === 0).length
   const failedSchedules = failedScheduledRuns(runs)
-  const noteCard = today && dailyNoteCard(today.note, runs, now)
-  const noteSkill = skills.find((s) => s.id === DAILY_NOTE_SKILL)
+  const noteSkill = findSkill(skills, DAILY_NOTE_SKILL)
   const triage = triageStale(skills)
-  const prepSkill = skills.find((s) => s.id === MEETING_PREP_SKILL && s.mode === 'background')
+  const prepSkill = [findSkill(skills, MEETING_PREP_SKILL)].find((s) => s?.mode === 'background')
   const runStep = (step: NextStep) => run(step.skill, step.input)
-  const label = (id: string) => skills.find((s) => s.id === id)?.label ?? id
+  const label = (id: string) => skillLabel(skills, id)
 
   return (
     <div className="min-h-screen">
@@ -219,21 +241,7 @@ export default function App() {
                 )
               }
             />
-            <StatCard
-              label="Daily note"
-              icon={<FileText className="size-4" />}
-              value={noteCard!.value}
-              detail={noteCard!.detail}
-              caution={noteCard!.stale}
-              href={today.dailyNoteLink}
-              action={
-                noteSkill && (
-                  <Button variant="outline" size="sm" className="justify-self-start" disabled={noteCard!.processing} onClick={() => run(noteSkill)}>
-                    {noteCard!.processing ? 'Processing…' : 'Process now'}
-                  </Button>
-                )
-              }
-            />
+            <DailyNoteCard note={today.note} link={today.dailyNoteLink} runs={runs} now={now} skill={noteSkill} onRun={run} />
             <StatCard label="Efforts on" icon={<Target className="size-4" />} value={efforts.length} detail={`${stale} untouched in 30 days`} />
           </section>
 

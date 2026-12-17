@@ -11,11 +11,9 @@ const config: VaultConfig = {
   vaultPath: fileURLToPath(new URL('./fixtures/vault', import.meta.url)),
   vaultName: 'Test Vault',
   dailyNotes: { folder: 'Calendar', filename: ['YYYY-MM-DD.md', 'YYYY/MM/YYYY-MM-DD.md'] },
-  headings: { meetings: '## Log' },
   effortFolders: ['Efforts/Active'],
   noteStatusFile: '.claude/state/daily-note.json',
   calendarFile: 'AIOS/Skills/meeting-prep/calendar.json',
-  meetingPrepFolder: '.meeting-prep',
 }
 
 // 22:30 on Sunday 15 March in Denver, already Monday 16 March in UTC.
@@ -40,18 +38,6 @@ describe('GET /api/today from the vault', () => {
     expect(today.date).toBe('2026-03-15T06:00:00.000Z')
   })
 
-  it('lists today\'s meetings, titled by the bold part of the entry, with a start only when the entry gives a time', async () => {
-    const today = (await get('/api/today')) as Today
-    expect(today.meetings).toEqual([
-      { title: 'Weekly Standup', start: '2026-03-15T15:00:00.000Z' },
-      { title: 'Pricing workshop', start: '2026-03-15T16:00:00.000Z' },
-      { title: 'Design review', start: '2026-03-15T20:30:00.000Z' },
-      { title: 'All day — Offsite' },
-      { title: 'Planning', start: '2026-03-15T20:00:00.000Z' },
-      { title: 'Lunch chat' },
-    ])
-  })
-
   it('reads the daily-note state file', async () => {
     const today = (await get('/api/today')) as Today
     expect(today.note).toEqual({ coveredThrough: '2026-03-15T13:02:00.000Z', pendingTranscripts: 2 })
@@ -65,7 +51,6 @@ describe('GET /api/today from the vault', () => {
   it('says when today\'s note does not exist yet', async () => {
     const today = (await get('/api/today', new Date('2026-03-16T18:00:00Z'))) as Today
     expect(today.noteExists).toBe(false)
-    expect(today.meetings).toEqual([])
   })
 
   it('never runs JavaScript frontmatter', async () => {
@@ -76,11 +61,11 @@ describe('GET /api/today from the vault', () => {
 
   it('reads daily notes whose filename pattern repeats a token', async () => {
     const today = (await get('/api/today', SUNDAY_NIGHT, { ...config, dailyNotes: { folder: 'ByYear', filename: ['YYYY/YYYY-MM-DD.md'] } })) as Today
-    expect(today.meetings).toEqual([{ title: 'Filed by year' }])
+    expect(today.noteExists).toBe(true)
     expect(today.dailyNoteLink).toBe('obsidian://open?vault=Test%20Vault&file=ByYear%2F2026%2F2026-03-15.md')
   })
 
-  it('reads today\'s calendar events, with times as UTC ISO times', async () => {
+  it('reads today\'s calendar events, with times as UTC ISO times, keeping only web join links', async () => {
     const today = (await get('/api/today')) as Today
     expect(today.calendar).toEqual({
       readAt: '2026-03-15T13:30:12.000Z',
@@ -88,6 +73,7 @@ describe('GET /api/today from the vault', () => {
         { id: 'e1', subject: 'Offsite', start: '2026-03-15T06:00:00.000Z', end: '2026-03-16T06:00:00.000Z', allDay: true, tentative: false },
         { id: 'e2', subject: 'Weekly Standup', start: '2026-03-15T15:00:00.000Z', end: '2026-03-15T15:30:00.000Z', allDay: false, tentative: false, joinUrl: 'https://teams.microsoft.com/l/meetup-join/abc' },
         { id: 'e3', subject: 'Vendor call', start: '2026-03-15T20:00:00.000Z', end: '2026-03-15T21:00:00.000Z', allDay: false, tentative: true },
+        { id: 'e4', subject: 'Phish', start: '2026-03-15T22:00:00.000Z', end: '2026-03-15T22:30:00.000Z', allDay: false, tentative: false },
       ],
     })
   })
@@ -139,8 +125,8 @@ describe('GET /api/efforts from the vault', () => {
   })
 })
 
-describe('GET /api/meeting-prep from the vault', () => {
-  const prep = (eventId: string, cfg = config) => request(`/api/meeting-prep?eventId=${encodeURIComponent(eventId)}`, SUNDAY_NIGHT, cfg)
+describe('GET /api/prep-note from the vault', () => {
+  const prep = (eventId: string, cfg = config) => request(`/api/prep-note?eventId=${encodeURIComponent(eventId)}`, SUNDAY_NIGHT, cfg)
 
   it('finds the prep note whose frontmatter names the event, and returns its body', async () => {
     const res = await prep('AAkALg/abc+1=')
@@ -155,7 +141,7 @@ describe('GET /api/meeting-prep from the vault', () => {
 
   it('answers 404 when no note names the event, or the folder is missing', async () => {
     expect((await prep('e2')).status).toBe(404)
-    expect((await prep('AAkALg/abc+1=', { ...config, meetingPrepFolder: 'no/such/folder' })).status).toBe(404)
+    expect((await prep('AAkALg/abc+1=', { ...config, vaultPath: '/no/such/vault' })).status).toBe(404)
   })
 
   it('never runs JavaScript frontmatter in a prep note', async () => {
@@ -164,6 +150,6 @@ describe('GET /api/meeting-prep from the vault', () => {
   })
 
   it('answers 400 without an event id', async () => {
-    expect((await request('/api/meeting-prep')).status).toBe(400)
+    expect((await request('/api/prep-note')).status).toBe(400)
   })
 })

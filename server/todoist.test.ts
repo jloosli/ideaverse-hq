@@ -181,7 +181,7 @@ describe('Open task counts from Todoist', () => {
   const readTasks = (fetchFn: typeof fetch, token: string | null = 'secret') =>
     todoistTasks({ token: async () => token, fetch: fetchFn, now: () => SUNDAY_NIGHT })()
 
-  it('counts every open task in any project, the @agent ones among them, and the agent captures older than 72 hours', async () => {
+  it('counts every open task in any project, the agent captures in the Inbox, and the ones older than 72 hours', async () => {
     const { fetchFn, queries } = byQuery({
       [OPEN]: [
         task('1'),
@@ -197,7 +197,7 @@ describe('Open task counts from Todoist', () => {
         task('4', { added_at: addedAgo(24 * 10) }),
       ],
     })
-    expect(await readTasks(fetchFn)).toEqual({ open: 6, fromAgent: 4, staleAgent: 2 })
+    expect(await readTasks(fetchFn)).toEqual({ open: 6, fromAgent: 3, staleAgent: 2 })
     expect(queries.sort()).toEqual(['#Inbox & @agent', OPEN])
   })
 

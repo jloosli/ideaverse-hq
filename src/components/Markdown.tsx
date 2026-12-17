@@ -4,9 +4,7 @@ import { fromMarkdown } from 'mdast-util-from-markdown'
 import { gfmFromMarkdown } from 'mdast-util-gfm'
 import { gfm } from 'micromark-extension-gfm'
 import { linkProps } from '@/lib/links'
-
-// Link targets a note may use. Anything else, such as javascript:, shows as plain text.
-const SAFE_LINK = /^(https?:|mailto:|obsidian:)/i
+import { isSafeLink } from '@/lib/urls'
 
 /**
  * Renders a note's Markdown as read-only React elements. Notes are untrusted, so this builds elements
@@ -92,7 +90,7 @@ function Node({ node: n }: { node: Nodes }): ReactNode {
     case 'html':
       return n.value
     case 'link':
-      return SAFE_LINK.test(n.url) ? (
+      return isSafeLink(n.url) ? (
         <a {...linkProps(n.url)} className="underline underline-offset-2 hover:text-foreground">
           {children(n)}
         </a>

@@ -5,7 +5,8 @@ import { setTimeout as sleep } from 'node:timers/promises'
 import { spawn as spawnPty } from 'node-pty'
 import { WebSocketServer } from 'ws'
 import type { TerminalClientMessage as ClientMessage, TerminalServerMessage as ServerMessage } from '../src/data/types'
-import { type SkillConfig, promptWithInput } from './config'
+import type { SkillConfig } from './config'
+import { promptWithInput } from './skillRunner'
 import { isLoopbackOrigin } from './origin'
 
 export type TerminalOptions = {

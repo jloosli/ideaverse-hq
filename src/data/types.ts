@@ -10,13 +10,8 @@ export type BigThing = {
 /** The Big Things Today card: the tasks, or the one message to show when Todoist can't be read. */
 export type BigThings = { items: BigThing[] } | { error: string }
 
-/** The Open tasks and Stale agent tasks cards: open tasks in any project, the @agent ones among them, and the agent captures older than 72 hours. */
+/** The Open tasks and Stale agent tasks cards: open tasks in any project, the agent captures (@agent tasks in the Inbox), and the captures older than 72 hours. */
 export type TaskCounts = { open: number; fromAgent: number; staleAgent: number } | { error: string }
-
-export type Meeting = {
-  title: string
-  start?: string // ISO time, when the meeting entry gives one
-}
 
 /** An entry on today's Outlook calendar. Times are ISO times in UTC. */
 export type CalendarEvent = {
@@ -33,7 +28,7 @@ export type CalendarEvent = {
 export type Calendar = { readAt: string; events: CalendarEvent[] } | null
 
 /** The prep note the meeting-prep skill wrote for a calendar event. markdown is the note's body, without its frontmatter. */
-export type MeetingPrep = {
+export type PrepNote = {
   eventId: string
   subject?: string
   preparedAt?: string // ISO time in UTC
@@ -94,7 +89,6 @@ export type Today = {
   noteExists: boolean // false until today's daily note has been written
   bigThings: BigThings
   tasks: TaskCounts
-  meetings: Meeting[]
   calendar: Calendar
   note: NoteStatus
   dailyNoteLink: string
@@ -117,7 +111,7 @@ export interface DataSource {
   runOutput(runId: string): Promise<string | undefined>
   efforts(): Promise<Effort[]>
   /** The prep note for a calendar event, or undefined when there is none. */
-  meetingPrep(eventId: string): Promise<MeetingPrep | undefined>
+  prepNote(eventId: string): Promise<PrepNote | undefined>
   /** Starts a background skill. input, when given, is added to its prompt as "Work on this: <input>". */
   runSkill(skillId: string, input?: string): Promise<Run>
   /** Pins a skill to the Today screen, or unpins it. Resolves the skill as it now is. */

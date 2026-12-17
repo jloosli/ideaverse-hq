@@ -23,6 +23,10 @@ _Avoid_: Inbox (that is one Todoist project, where agent captures land)
 **Calendar event**:
 An entry on today's Outlook calendar, as last read from Outlook. One that hasn't ended yet is a remaining event.
 
+**Prep note**:
+A note the `meeting-prep` skill writes for one calendar event, to read before it starts. Found by the event's id in its frontmatter.
+_Avoid_: meeting prep (that is the skill's name, not the note)
+
 **Meeting**:
 An entry under the daily note's `## Log`: a calendar event that has happened and been written up.
 _Avoid_: calling an upcoming calendar event a meeting

@@ -32,11 +32,11 @@ describe('server source', () => {
     expect(await source.runSkill(skillId, 'Weekly standup')).toMatchObject({ skillId, input: 'Weekly standup' })
   })
 
-  it('reads an event\'s prep note with GET /api/meeting-prep, and undefined when it has none', async () => {
-    expect(await source.meetingPrep('c2')).toEqual(await sampleSource.meetingPrep('c2'))
-    expect(calls.at(-1)).toBe('GET /api/meeting-prep?eventId=c2')
-    expect(await sampleSource.meetingPrep('c2')).toMatchObject({ eventId: 'c2', subject: 'Planning sync' })
-    expect(await source.meetingPrep('no-such-event')).toBeUndefined()
+  it('reads an event\'s prep note with GET /api/prep-note, and undefined when it has none', async () => {
+    expect(await source.prepNote('c2')).toEqual(await sampleSource.prepNote('c2'))
+    expect(calls.at(-1)).toBe('GET /api/prep-note?eventId=c2')
+    expect(await sampleSource.prepNote('c2')).toMatchObject({ eventId: 'c2', subject: 'Planning sync' })
+    expect(await source.prepNote('no-such-event')).toBeUndefined()
   })
 
   it('pins a skill with POST /api/skills/:id/pin', async () => {

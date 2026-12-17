@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { source } from '@/data/source'
 import type { CalendarEvent, Run } from '@/data/types'
-import { type PrepNote, prepRun, prepView } from '@/lib/prep'
+import { type PrepNoteState, prepRun, prepView } from '@/lib/prep'
 import { fmtTime } from '@/lib/time'
 
 type Props = {
@@ -20,7 +20,7 @@ const message = (err: unknown) => (err instanceof Error ? err.message : String(e
 
 /** The event's prep note, read-only, or a way to write one. Mount it with key={event.id}, so each event starts fresh. */
 export function PrepDialog({ event, runs, onPrepare, onClose }: Props) {
-  const [note, setNote] = useState<PrepNote>(undefined)
+  const [note, setNote] = useState<PrepNoteState>(undefined)
   const [runId, setRunId] = useState<string>()
   const [output, setOutput] = useState<string>()
   const run = prepRun(runs, event, runId)
@@ -31,7 +31,7 @@ export function PrepDialog({ event, runs, onPrepare, onClose }: Props) {
   useEffect(() => {
     if (running) return
     let current = true
-    source.meetingPrep(event.id).then(
+    source.prepNote(event.id).then(
       (n) => current && setNote(n ?? null),
       (err) => current && setNote({ error: message(err) }),
     )
