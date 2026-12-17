@@ -19,7 +19,7 @@ const today: Today = {
       { name: 'Reply to the hiring panel feedback', link: 'https://app.todoist.com/app/task/4', project: 'Hiring' },
     ],
   },
-  inbox: { total: 34, fromAgent: 6, staleAgent: 1 },
+  tasks: { open: 34, fromAgent: 6, staleAgent: 1 },
   meetings: [
     { title: 'Standup', start: iso(9) },
     { title: 'Planning sync', start: iso(10, 30) },

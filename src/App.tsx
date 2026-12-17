@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { CalendarClock, Clock, FileText, Inbox, Target } from 'lucide-react'
+import { CalendarClock, Clock, FileText, ListTodo, Target } from 'lucide-react'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { BigThings } from '@/components/BigThings'
 import { CommandMenu } from '@/components/CommandMenu'
@@ -13,14 +13,15 @@ import { Button } from '@/components/ui/button'
 import { source } from '@/data/source'
 import type { Effort, Meeting, Run, Skill, Today } from '@/data/types'
 import { RunList } from '@/components/RunList'
-import { inboxCards } from '@/lib/inbox'
 import { DAILY_NOTE_SKILL, dailyNoteCard } from '@/lib/note'
+import { taskCards } from '@/lib/taskCards'
 import { failedScheduledRuns } from '@/lib/runs'
 import { fmtDay, fmtTime } from '@/lib/time'
 
 type Loaded = [Today, Skill[], Effort[], Run[]]
 type View = 'today' | 'skills' | 'efforts' | 'terminal'
 const TODOIST_INBOX = 'https://app.todoist.com/app/inbox'
+const TODOIST_TODAY = 'https://app.todoist.com/app/today'
 const loadAll = (): Promise<Loaded> => Promise.all([source.today(), source.skills(), source.efforts(), source.runs()])
 
 export default function App() {
@@ -195,8 +196,8 @@ export default function App() {
             </section>
           )}
           <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
-            <StatCard label="Inbox" icon={<Inbox className="size-4" />} {...inboxCards(today.inbox).inbox} href={TODOIST_INBOX} />
-            <StatCard label="Stale agent tasks" icon={<Clock className="size-4" />} {...inboxCards(today.inbox).stale} href={TODOIST_INBOX} />
+            <StatCard label="Open tasks" icon={<ListTodo className="size-4" />} {...taskCards(today.tasks).open} href={TODOIST_TODAY} />
+            <StatCard label="Stale agent tasks" icon={<Clock className="size-4" />} {...taskCards(today.tasks).stale} href={TODOIST_INBOX} />
             <StatCard
               label="Meetings today"
               icon={<CalendarClock className="size-4" />}
