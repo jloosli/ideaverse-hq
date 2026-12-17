@@ -21,7 +21,7 @@ const SUNDAY_NIGHT = new Date('2026-03-16T04:30:00Z')
 
 const get = async (path: string, now = SUNDAY_NIGHT, cfg = config) => {
   const source = vaultSource(cfg, () => now)
-  const app = createApp({ ...source, today: async () => ({ ...(await source.today()), bigThings: { items: [] }, inbox: { total: 0, fromAgent: 0, staleAgent: 0 } }), skills: async () => [], runs: async () => [], runSkill: async () => { throw new Error('unused') }, pinSkill: async () => { throw new Error('unused') } })
+  const app = createApp({ ...source, today: async () => ({ ...(await source.today()), bigThings: { items: [] }, inbox: { total: 0, fromAgent: 0, staleAgent: 0 } }), skills: async () => [], runs: async () => [], runOutput: async () => undefined, runSkill: async () => { throw new Error('unused') }, pinSkill: async () => { throw new Error('unused') } })
   const res = await app.request(path)
   expect(res.status).toBe(200)
   return res.json()

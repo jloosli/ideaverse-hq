@@ -12,6 +12,13 @@ export function createServerSource(fetchFn: typeof fetch = (...args) => fetch(..
     today: () => call<Today>('/api/today'),
     skills: () => call<Skill[]>('/api/skills'),
     runs: (skillId) => call<Run[]>(skillId === undefined ? '/api/runs' : `/api/runs?skillId=${encodeURIComponent(skillId)}`),
+    async runOutput(runId) {
+      const path = `/api/runs/${encodeURIComponent(runId)}/log`
+      const res = await fetchFn(path)
+      if (res.status === 404) return undefined
+      if (!res.ok) throw new Error(`GET ${path} failed: ${res.status}`)
+      return res.text()
+    },
     efforts: () => call<Effort[]>('/api/efforts'),
     runSkill: (skillId) => call<Run>(`/api/skills/${encodeURIComponent(skillId)}/run`, 'POST'),
     pinSkill: (skillId, pinned) => call<Skill>(`/api/skills/${encodeURIComponent(skillId)}/pin`, 'POST', { pinned }),

@@ -11,7 +11,7 @@ type Options = {
   /** Ids of the pinned skills, from config.local.json. */
   pinned: string[]
   /** Starts background skills and lists their runs. */
-  runner: Pick<DataSource, 'runs' | 'runSkill'>
+  runner: Pick<DataSource, 'runs' | 'runOutput' | 'runSkill'>
   /** Big Things Today, read from Todoist on each call. */
   bigThings: () => Promise<BigThings>
   /** The Inbox counts, read from Todoist on each call. */
@@ -36,6 +36,7 @@ export function configuredSource(
     efforts: base.efforts,
     skills: list,
     runs: runner.runs,
+    runOutput: runner.runOutput,
     runSkill: runner.runSkill,
     pinSkill(skillId, pin) {
       const done = writing.then(async (): Promise<Skill> => {

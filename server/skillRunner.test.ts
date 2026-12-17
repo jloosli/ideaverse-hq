@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process'
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -116,6 +116,45 @@ describe('skill runner', () => {
     expect(run.tail).toContain('exited with code 2')
     expect(run.tail).not.toContain('progress line 20\n')
     expect(run.outputLink).toBeUndefined()
+  })
+
+  it('saves the full output of a failed run to a file HQ serves, and links it', async () => {
+    const r = await runner()
+    const run = await finished(r, (await r.runSkill('crash')).id)
+    expect(run.logLink).toBe(`/api/runs/${run.id}/log`)
+    const output = await r.runOutput(run.id)
+    expect(output).toContain('progress line 1\n')
+    expect(output).toContain('progress line 60')
+    expect(output).toContain('exited with code 2')
+    expect(readFileSync(path.join(dir, 'state', 'run-output', `${run.id}.log`), 'utf8')).toBe(output)
+  })
+
+  it('saves the full output of a run that worked too', async () => {
+    const r = await runner()
+    const run = await finished(r, (await r.runSkill('write-note')).id)
+    expect(run.logLink).toBe(`/api/runs/${run.id}/log`)
+    expect(await r.runOutput(run.id)).toContain('→ Write Notes/Fake Output.md')
+  })
+
+  it('has no output for a run id it has no file for', async () => {
+    const r = await runner()
+    expect(await r.runOutput('no-such-run')).toBeUndefined()
+    expect(await r.runOutput('../runs.jsonl')).toBeUndefined()
+  })
+
+  it('deletes output files older than 30 days', async () => {
+    const outputDir = path.join(dir, 'state', 'run-output')
+    mkdirSync(outputDir, { recursive: true })
+    const old = path.join(outputDir, 'old.log')
+    const recent = path.join(outputDir, 'recent.log')
+    writeFileSync(old, 'old')
+    writeFileSync(recent, 'recent')
+    const daysAgo = (n: number) => new Date(Date.now() - n * 24 * 60 * 60 * 1000)
+    utimesSync(old, daysAgo(31), daysAgo(31))
+    utimesSync(recent, daysAgo(29), daysAgo(29))
+    await runner()
+    expect(existsSync(old)).toBe(false)
+    expect(existsSync(recent)).toBe(true)
   })
 
   it('fails a run that was denied a tool and names the tool', async () => {
