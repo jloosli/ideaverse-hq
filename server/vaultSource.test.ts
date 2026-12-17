@@ -15,15 +15,20 @@ const config: VaultConfig = {
   effortFolders: ['Efforts/Active'],
   noteStatusFile: '.claude/state/daily-note.json',
   calendarFile: 'AIOS/Skills/meeting-prep/calendar.json',
+  meetingPrepFolder: '.meeting-prep',
 }
 
 // 22:30 on Sunday 15 March in Denver, already Monday 16 March in UTC.
 const SUNDAY_NIGHT = new Date('2026-03-16T04:30:00Z')
 
-const get = async (path: string, now = SUNDAY_NIGHT, cfg = config) => {
+const request = (path: string, now = SUNDAY_NIGHT, cfg = config) => {
   const source = vaultSource(cfg, () => now)
   const app = createApp({ ...source, today: async () => ({ ...(await source.today()), bigThings: { items: [] }, tasks: { open: 0, fromAgent: 0, staleAgent: 0 } }), skills: async () => [], runs: async () => [], runOutput: async () => undefined, runSkill: async () => { throw new Error('unused') }, pinSkill: async () => { throw new Error('unused') } })
-  const res = await app.request(path)
+  return app.request(path)
+}
+
+const get = async (path: string, now = SUNDAY_NIGHT, cfg = config) => {
+  const res = await request(path, now, cfg)
   expect(res.status).toBe(200)
   return res.json()
 }
@@ -131,5 +136,34 @@ describe('GET /api/efforts from the vault', () => {
 
   it('ignores links in code, in notes that are not daily notes, and to a same-named note in another folder', async () => {
     expect((await efforts())['Quiet Effort']).toMatchObject({ lastTouched: null, daysActive30: 0 })
+  })
+})
+
+describe('GET /api/meeting-prep from the vault', () => {
+  const prep = (eventId: string, cfg = config) => request(`/api/meeting-prep?eventId=${encodeURIComponent(eventId)}`, SUNDAY_NIGHT, cfg)
+
+  it('finds the prep note whose frontmatter names the event, and returns its body', async () => {
+    const res = await prep('AAkALg/abc+1=')
+    expect(res.status).toBe(200)
+    expect(await res.json()).toEqual({
+      eventId: 'AAkALg/abc+1=',
+      subject: 'Weekly Standup',
+      preparedAt: '2026-03-15T13:31:40.000Z',
+      markdown: '# Weekly Standup\n9:00–9:30am\n\n## Talking points\n- Ask about the release date\n',
+    })
+  })
+
+  it('answers 404 when no note names the event, or the folder is missing', async () => {
+    expect((await prep('e2')).status).toBe(404)
+    expect((await prep('AAkALg/abc+1=', { ...config, meetingPrepFolder: 'no/such/folder' })).status).toBe(404)
+  })
+
+  it('never runs JavaScript frontmatter in a prep note', async () => {
+    expect((await prep('e3')).status).toBe(404)
+    expect((globalThis as { __vaultPwned?: boolean }).__vaultPwned).toBeUndefined()
+  })
+
+  it('answers 400 without an event id', async () => {
+    expect((await request('/api/meeting-prep')).status).toBe(400)
   })
 })

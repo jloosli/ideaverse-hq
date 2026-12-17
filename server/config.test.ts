@@ -30,6 +30,12 @@ describe('loadConfig', () => {
     expect(load(rest).pinnedSkills).toEqual([])
   })
 
+  it('reads meetingPrepFolder, with .meeting-prep when the key is missing', () => {
+    expect(load(example).meetingPrepFolder).toBe('.meeting-prep')
+    expect(load({ ...example, meetingPrepFolder: 'Prep' }).meetingPrepFolder).toBe('Prep')
+    expect(() => load({ ...example, meetingPrepFolder: '' })).toThrow(/meetingPrepFolder/)
+  })
+
   it('reads calendarFile from the vault default when the key is missing', () => {
     const { calendarFile: _, ...rest } = example
     expect(load(rest).calendarFile).toBe(DEFAULT_CALENDAR_FILE)

@@ -1,4 +1,4 @@
-import type { DataSource, Effort, Run, Skill, Today } from './types'
+import type { DataSource, Effort, MeetingPrep, Run, Skill, Today } from './types'
 
 // Talks to the local server. In dev, Vite proxies /api to it.
 export function createServerSource(fetchFn: typeof fetch = (...args) => fetch(...args)): DataSource {
@@ -20,6 +20,13 @@ export function createServerSource(fetchFn: typeof fetch = (...args) => fetch(..
       return res.text()
     },
     efforts: () => call<Effort[]>('/api/efforts'),
+    async meetingPrep(eventId) {
+      const path = `/api/meeting-prep?eventId=${encodeURIComponent(eventId)}`
+      const res = await fetchFn(path)
+      if (res.status === 404) return undefined
+      if (!res.ok) throw new Error(`GET ${path} failed: ${res.status}`)
+      return res.json() as Promise<MeetingPrep>
+    },
     runSkill: (skillId, input) => call<Run>(`/api/skills/${encodeURIComponent(skillId)}/run`, 'POST', input === undefined ? undefined : { input }),
     pinSkill: (skillId, pinned) => call<Skill>(`/api/skills/${encodeURIComponent(skillId)}/pin`, 'POST', { pinned }),
   }
