@@ -160,7 +160,7 @@ Try it with `npm run skill -- <id>` under launchd's environment: `env -i HOME="$
 The server re-reads the vault on every request. "Today" is the local date on the machine running the server.
 
 - **Meetings today**: one per subheading under `headings.meetings`, or one per list item when there are none. When an item starts with bold text (`**9:00am — Standup** | Attendees: …`), only the bold part is read. A leading time (`09:00 Standup`, `2:30 pm – Review`) becomes the start time. When today's note doesn't exist yet the card shows "not processed yet".
-- **Daily note**: `coveredThrough` and the number of `pendingTranscripts` from `noteStatusFile`. A missing file reads as not processed.
+- **Daily note**: `coveredThrough` and the number of `pendingTranscripts` from `noteStatusFile`. A missing file reads as not processed. The card shows how long ago `coveredThrough` was, in amber when that is over 4 hours on a weekday. Its **Process now** button runs `daily-note-processor`, and is off while a run of it is going.
 - **Efforts**: every note directly inside `effortFolders`. `rank` comes from frontmatter. A daily note touches an effort when it has a `[[wikilink]]` to the effort's filename or one of its `aliases`; links in code don't count.
 
 ## Todoist

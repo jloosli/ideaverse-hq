@@ -13,6 +13,7 @@ import { Button } from '@/components/ui/button'
 import { source } from '@/data/source'
 import type { Effort, Meeting, Run, Skill, Today } from '@/data/types'
 import { RunList } from '@/components/RunList'
+import { DAILY_NOTE_SKILL, dailyNoteCard } from '@/lib/note'
 import { taskCards } from '@/lib/taskCards'
 import { failedScheduledRuns } from '@/lib/runs'
 import { fmtDay, fmtTime } from '@/lib/time'
@@ -35,6 +36,12 @@ export default function App() {
   const [sessions, setSessions] = useState<TerminalSession[]>([])
   const [activeSession, setActiveSession] = useState<string | null>(null)
   const [shellCount, setShellCount] = useState(0)
+  // Ticks each minute so "3h ago" on the Daily note card keeps up.
+  const [now, setNow] = useState(() => new Date())
+  useEffect(() => {
+    const t = setInterval(() => setNow(new Date()), 60_000)
+    return () => clearInterval(t)
+  }, [])
 
   const startSession = (title: string, skillId?: string) => {
     const id = crypto.randomUUID()
@@ -122,6 +129,8 @@ export default function App() {
     .reduce<(Meeting & { start: string }) | undefined>((first, m) => (!first || m.start < first.start ? m : first), undefined)
   const stale = efforts.filter((e) => e.daysActive30 === 0).length
   const failedSchedules = failedScheduledRuns(runs)
+  const noteCard = today && dailyNoteCard(today.note, runs, now)
+  const noteSkill = skills.find((s) => s.id === DAILY_NOTE_SKILL)
   const label = (id: string) => skills.find((s) => s.id === id)?.label ?? id
 
   return (
@@ -199,9 +208,17 @@ export default function App() {
             <StatCard
               label="Daily note"
               icon={<FileText className="size-4" />}
-              value={today.note.coveredThrough ? fmtTime(today.note.coveredThrough) : '—'}
-              detail={today.note.coveredThrough ? `processed · ${today.note.pendingTranscripts} transcripts pending` : 'not processed yet'}
+              value={noteCard!.value}
+              detail={noteCard!.detail}
+              caution={noteCard!.stale}
               href={today.dailyNoteLink}
+              action={
+                noteSkill && (
+                  <Button variant="outline" size="sm" className="justify-self-start" disabled={noteCard!.processing} onClick={() => run(noteSkill)}>
+                    {noteCard!.processing ? 'Processing…' : 'Process now'}
+                  </Button>
+                )
+              }
             />
             <StatCard label="Efforts on" icon={<Target className="size-4" />} value={efforts.length} detail={`${stale} untouched in 30 days`} />
           </section>
