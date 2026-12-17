@@ -30,6 +30,14 @@ export function createApp(source: DataSource, { terminalToken }: { terminalToken
     return c.text(output)
   })
   app.get('/api/efforts', async (c) => c.json(await source.efforts()))
+  // By query, not path: Outlook event ids hold / + and =.
+  app.get('/api/meeting-prep', async (c) => {
+    const eventId = c.req.query('eventId')
+    if (!eventId) return c.json({ error: 'Send ?eventId=<the event id>' }, 400)
+    const prep = await source.meetingPrep(eventId)
+    if (!prep) return c.json({ error: 'No prep note for this event' }, 404)
+    return c.json(prep)
+  })
   app.post('/api/skills/:id/run', async (c) => {
     const skill = await skillFor(c.req.param('id'), 'background')
     if ('error' in skill) return c.json({ error: skill.error }, skill.status)

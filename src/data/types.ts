@@ -32,6 +32,14 @@ export type CalendarEvent = {
 /** Today's calendar as the meeting-prep skill last read it, or null when it wasn't read today. */
 export type Calendar = { readAt: string; events: CalendarEvent[] } | null
 
+/** The prep note the meeting-prep skill wrote for a calendar event. markdown is the note's body, without its frontmatter. */
+export type MeetingPrep = {
+  eventId: string
+  subject?: string
+  preparedAt?: string // ISO time in UTC
+  markdown: string
+}
+
 export type NoteStatus = {
   coveredThrough: string | null // ISO time the daily-note run last covered
   pendingTranscripts: number
@@ -108,6 +116,8 @@ export interface DataSource {
   /** A background run's full output, or undefined when HQ has no file for it. */
   runOutput(runId: string): Promise<string | undefined>
   efforts(): Promise<Effort[]>
+  /** The prep note for a calendar event, or undefined when there is none. */
+  meetingPrep(eventId: string): Promise<MeetingPrep | undefined>
   /** Starts a background skill. input, when given, is added to its prompt as "Work on this: <input>". */
   runSkill(skillId: string, input?: string): Promise<Run>
   /** Pins a skill to the Today screen, or unpins it. Resolves the skill as it now is. */

@@ -2,7 +2,7 @@ import { readdir, readFile } from 'node:fs/promises'
 import path from 'node:path'
 import type { ListItem, RootContent } from 'mdast'
 import { toString } from 'mdast-util-to-string'
-import type { Calendar, CalendarEvent, DataSource, Effort, Meeting, NoteStatus, Today } from '../src/data/types'
+import type { Calendar, CalendarEvent, DataSource, Effort, Meeting, MeetingPrep, NoteStatus, Today } from '../src/data/types'
 import type { Config } from './config'
 import { dailyNotePath, readDailyNotes } from './dailyNotes'
 import { isMissing } from './fs'
@@ -14,7 +14,7 @@ export type VaultConfig = Omit<Config, 'skillsFolder' | 'pinnedSkills'>
 export type Clock = () => Date
 /** Today as the vault knows it. Big Things and the open task counts come from Todoist. */
 export type VaultToday = Omit<Today, 'bigThings' | 'tasks'>
-export type VaultSource = { today(): Promise<VaultToday> } & Pick<DataSource, 'efforts'>
+export type VaultSource = { today(): Promise<VaultToday> } & Pick<DataSource, 'efforts' | 'meetingPrep'>
 
 // "09:00 Standup", "2:30 pm – Review", "09:00-09:30: Planning"
 const TIMED = /^(\d{1,2}):(\d{2})\s*([ap]\.?m\.?)?(?:\s*[-–—]\s*(\d{1,2}):\d{2}\s*([ap]\.?m\.?)?)?(?:\s*[-–—:|]\s*|\s+)(.+)$/i
@@ -112,6 +112,38 @@ async function readCalendar(file: string, day: Day): Promise<Calendar> {
   }
 }
 
+/**
+ * The prep note in folder whose frontmatter eventId is the event's id; the latest prepared when there are several.
+ * Matched by frontmatter, never by filename, so the id never becomes part of a path.
+ */
+async function readMeetingPrep(folder: string, eventId: string): Promise<MeetingPrep | undefined> {
+  let files: string[]
+  try {
+    files = (await readdir(folder)).filter((f) => f.toLowerCase().endsWith('.md'))
+  } catch (err) {
+    if (isMissing(err)) return undefined
+    throw err
+  }
+  let found: MeetingPrep | undefined
+  for (const f of files) {
+    let text: string
+    try {
+      text = await readFile(path.join(folder, f), 'utf8')
+    } catch (err) {
+      console.warn(`Could not read the prep note ${f}: ${(err as Error).message}`)
+      continue
+    }
+    const { data, source } = parseNote(text)
+    if (data.eventId !== eventId) continue
+    const prep: MeetingPrep = { eventId, markdown: source.replace(/^\n+/, '') }
+    if (typeof data.subject === 'string') prep.subject = data.subject
+    const preparedAt = utc(data.preparedAt)
+    if (preparedAt) prep.preparedAt = preparedAt
+    if (!found || (prep.preparedAt ?? '') > (found.preparedAt ?? '')) found = prep
+  }
+  return found
+}
+
 // linkKeys: the lower-cased filename and aliases a bare wikilink can name.
 // notePath: the lower-cased vault path without .md, for folder-qualified links.
 type EffortNote = { name: string; folder: string; file: string; rank: number; linkKeys: string[]; notePath: string }
@@ -172,6 +204,7 @@ export function vaultSource(config: VaultConfig, now: Clock = () => new Date()):
         dailyNoteLink: obsidianLink(config.vaultName, dailyNotePath(config.dailyNotes, day)),
       }
     },
+    meetingPrep: (eventId) => readMeetingPrep(path.join(config.vaultPath, config.meetingPrepFolder), eventId),
     async efforts(): Promise<Effort[]> {
       const day = localDay(now())
       const windowStart = addDays(day, -29)

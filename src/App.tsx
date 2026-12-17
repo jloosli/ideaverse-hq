@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Clock, FileText, ListTodo, Target } from 'lucide-react'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { BigThings } from '@/components/BigThings'
+import { PrepDialog } from '@/components/PrepDialog'
 import { RemainingToday } from '@/components/RemainingToday'
 import { CommandMenu } from '@/components/CommandMenu'
 import { EffortsView } from '@/components/EffortsView'
@@ -12,12 +13,13 @@ import { StatCard } from '@/components/StatCard'
 import { type TerminalSession, TerminalView } from '@/components/TerminalView'
 import { Button } from '@/components/ui/button'
 import { source } from '@/data/source'
-import type { Effort, Run, Skill, Today } from '@/data/types'
+import type { CalendarEvent, Effort, Run, Skill, Today } from '@/data/types'
 import { RunList } from '@/components/RunList'
 import { DAILY_NOTE_SKILL, dailyNoteCard } from '@/lib/note'
 import { type NextStep, triageStale, walkThrough } from '@/lib/nextSteps'
 import { taskCards } from '@/lib/taskCards'
 import { failedScheduledRuns } from '@/lib/runs'
+import { MEETING_PREP_SKILL, prepInput } from '@/lib/prep'
 import { fmtDay } from '@/lib/time'
 
 type Loaded = [Today, Skill[], Effort[], Run[]]
@@ -38,6 +40,7 @@ export default function App() {
   const [sessions, setSessions] = useState<TerminalSession[]>([])
   const [activeSession, setActiveSession] = useState<string | null>(null)
   const [shellCount, setShellCount] = useState(0)
+  const [prepFor, setPrepFor] = useState<CalendarEvent | null>(null)
   // Ticks each minute so "3h ago" on the Daily note card and the Remaining today list keep up.
   const [now, setNow] = useState(() => new Date())
   useEffect(() => {
@@ -114,13 +117,17 @@ export default function App() {
     }
   }
 
-  // input: what the run works on, added to the skill's prompt.
-  const run = async (skill: Skill, input?: string) => {
+  // input: what the run works on, added to the skill's prompt. Resolves a background run as it started, or the run of the skill already going.
+  const run = async (skill: Skill, input?: string): Promise<Run | undefined> => {
     setNotice(null)
     try {
-      if (skill.mode === 'terminal') return startSession(skill.label, skill.id, input)
-      await source.runSkill(skill.id, input)
+      if (skill.mode === 'terminal') {
+        startSession(skill.label, skill.id, input)
+        return undefined
+      }
+      const started = await source.runSkill(skill.id, input)
       await refreshRuns()
+      return started
     } catch (err) {
       setNotice({ text: `Couldn't run ${skill.label}: ${err instanceof Error ? err.message : String(err)}. Is the server running?`, kind: 'error' })
     }
@@ -131,6 +138,7 @@ export default function App() {
   const noteCard = today && dailyNoteCard(today.note, runs, now)
   const noteSkill = skills.find((s) => s.id === DAILY_NOTE_SKILL)
   const triage = triageStale(skills)
+  const prepSkill = skills.find((s) => s.id === MEETING_PREP_SKILL && s.mode === 'background')
   const runStep = (step: NextStep) => run(step.skill, step.input)
   const label = (id: string) => skills.find((s) => s.id === id)?.label ?? id
 
@@ -231,7 +239,15 @@ export default function App() {
 
           <section className="grid gap-4 lg:grid-cols-3">
             <div className="grid gap-4 lg:col-span-2">
-              <RemainingToday calendar={today.calendar} now={now} />
+              <RemainingToday
+                calendar={today.calendar}
+                now={now}
+                action={(e) => (
+                  <Button variant="outline" size="sm" className="shrink-0" onClick={() => setPrepFor(e)}>
+                    Prep
+                  </Button>
+                )}
+              />
               <BigThings things={today.bigThings} walkThrough={(item) => walkThrough(skills, item)} onRun={runStep} />
               <RecentRuns runs={runs} skills={skills} />
             </div>
@@ -249,6 +265,16 @@ export default function App() {
         onClose={closeSession}
         onEnd={endSession}
       />
+
+      {prepFor && (
+        <PrepDialog
+          key={prepFor.id}
+          event={prepFor}
+          runs={runs}
+          onPrepare={prepSkill && ((e) => run(prepSkill, prepInput(e)))}
+          onClose={() => setPrepFor(null)}
+        />
+      )}
 
       <CommandMenu open={menuOpen} setOpen={setMenuOpen} skills={skills} onRun={run} />
     </div>
