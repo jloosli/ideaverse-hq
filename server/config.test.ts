@@ -22,18 +22,12 @@ describe('loadConfig', () => {
 
   it('names a key with the wrong type', () => {
     expect(() => load({ ...example, effortFolders: 'Efforts' })).toThrow(/effortFolders/)
-    expect(() => load({ ...example, headings: { ...example.headings, meetings: 3 } })).toThrow(/headings\.meetings/)
+    expect(() => load({ ...example, dailyNotes: { ...example.dailyNotes, folder: 3 } })).toThrow(/dailyNotes\.folder/)
   })
 
   it('treats a missing pinnedSkills as none pinned', () => {
     const { pinnedSkills: _, ...rest } = example
     expect(load(rest).pinnedSkills).toEqual([])
-  })
-
-  it('reads meetingPrepFolder, with .meeting-prep when the key is missing', () => {
-    expect(load(example).meetingPrepFolder).toBe('.meeting-prep')
-    expect(load({ ...example, meetingPrepFolder: 'Prep' }).meetingPrepFolder).toBe('Prep')
-    expect(() => load({ ...example, meetingPrepFolder: '' })).toThrow(/meetingPrepFolder/)
   })
 
   it('reads calendarFile from the vault default when the key is missing', () => {

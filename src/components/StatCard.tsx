@@ -3,21 +3,23 @@ import { ArrowUpRight } from 'lucide-react'
 import { Card } from '@/components/ui/card'
 import { linkProps } from '@/lib/links'
 
+export type Tone = 'warn' | 'caution'
+
 type Props = {
   label: string
   icon: ReactNode
   value: ReactNode
   detail: ReactNode
   href?: string
-  /** Shows the value in the warning colour. */
-  warn?: boolean
-  /** Shows the value in amber: worth a look, not yet wrong. */
-  caution?: boolean
+  /** The value's colour: warn is red, something is wrong; caution is amber, worth a look but not yet wrong. */
+  tone?: Tone
   /** A button or link under the detail. */
   action?: ReactNode
 }
 
-export function StatCard({ label, icon, value, detail, href, warn, caution, action }: Props) {
+const TONE_CLASS: Record<Tone, string> = { warn: 'text-destructive', caution: 'text-amber-600 dark:text-amber-400' }
+
+export function StatCard({ label, icon, value, detail, href, tone, action }: Props) {
   return (
     <Card className="gap-4 p-5">
       <div className="flex h-7 items-center justify-between text-sm text-muted-foreground">
@@ -31,7 +33,7 @@ export function StatCard({ label, icon, value, detail, href, warn, caution, acti
           </a>
         )}
       </div>
-      <div className={`text-4xl font-medium tracking-tight ${warn ? 'text-destructive' : caution ? 'text-amber-600 dark:text-amber-400' : ''}`}>{value}</div>
+      <div className={`text-4xl font-medium tracking-tight ${tone ? TONE_CLASS[tone] : ''}`}>{value}</div>
       <div className="text-sm text-muted-foreground">{detail}</div>
       {action}
     </Card>

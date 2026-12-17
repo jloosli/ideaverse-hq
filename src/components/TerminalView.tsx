@@ -35,6 +35,11 @@ export function TerminalView({ sessions, activeId, visible, onSelect, onNew, onC
             <button onClick={() => onSelect(s.id)} className={`flex items-center gap-1.5 py-1 pl-2.5 hover:text-foreground ${s.ended ? 'opacity-60' : ''}`}>
               <SquareTerminal className="size-3.5" />
               {s.title}
+              {s.input && (
+                <span title={s.input} className="max-w-48 truncate text-muted-foreground">
+                  {s.input}
+                </span>
+              )}
             </button>
             <button onClick={() => onClose(s.id)} aria-label={`Close ${s.title}`} className="px-1.5 py-1 hover:text-foreground">
               <X className="size-3.5" />

@@ -7,9 +7,6 @@
       "YYYY/MM/YYYY-MM-DD.md"
     ]
   },
-  "headings": {
-    "meetings": "## Log"
-  },
   "effortFolders": [
     "Efforts/Active"
   ],

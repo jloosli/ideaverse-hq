@@ -9,7 +9,7 @@ const NO_TOKEN = 'No Todoist token on this Mac'
 const REJECTED = 'Todoist rejected the token'
 const UNREACHABLE = 'Todoist unreachable'
 
-type Task = { id: string; content: string; description?: string; project_id: string; due?: { date: string } | null; added_at?: string; labels?: string[] }
+type Task = { id: string; content: string; description?: string; project_id: string; due?: { date: string } | null; added_at?: string }
 type Project = { id: string; name: string; inbox_project?: boolean }
 type Page<T> = { results: T[]; next_cursor: string | null }
 
@@ -81,8 +81,8 @@ export function todoistBigThings(options: Options): () => Promise<BigThings> {
 const STALE_MS = 72 * 3600_000
 
 /**
- * Counts open tasks from Todoist on every call: every task not completed, in any project; the ones labelled @agent;
- * and the agent captures (@agent tasks in the Inbox) added more than 72 hours ago. Moving a task out of the Inbox triages it.
+ * Counts open tasks from Todoist on every call: every task not completed, in any project; the agent captures
+ * (@agent tasks in the Inbox); and the captures added more than 72 hours ago. Moving a task out of the Inbox triages it.
  */
 export function todoistTasks(options: Options): () => Promise<TaskCounts> {
   return reader(options, async (all, now) => {
@@ -92,7 +92,7 @@ export function todoistTasks(options: Options): () => Promise<TaskCounts> {
     const cutoff = now.getTime() - STALE_MS
     const added = captures.map((t) => Date.parse(t.added_at ?? ''))
     if (added.some(Number.isNaN)) throw new ReadError(UNREACHABLE)
-    return { open: tasks.length, fromAgent: tasks.filter((t) => t.labels?.includes('agent')).length, staleAgent: added.filter((at) => at < cutoff).length }
+    return { open: tasks.length, fromAgent: captures.length, staleAgent: added.filter((at) => at < cutoff).length }
   })
 }
 

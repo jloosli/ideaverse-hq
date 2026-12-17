@@ -1,9 +1,10 @@
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { RunList } from '@/components/RunList'
 import type { Run, Skill } from '@/data/types'
+import { skillLabel } from '@/lib/skills'
 
 export function RecentRuns({ runs, skills }: { runs: Run[]; skills: Skill[] }) {
-  const label = (id: string) => skills.find((s) => s.id === id)?.label ?? id
+  const label = (id: string) => skillLabel(skills, id)
   return (
     <Card>
       <CardHeader>

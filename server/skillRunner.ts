@@ -1,12 +1,12 @@
 import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { createWriteStream, type WriteStream } from 'node:fs'
-import { mkdir, readFile, readdir, realpath, rm, stat } from 'node:fs/promises'
+import { mkdir, readdir, realpath, rm, stat } from 'node:fs/promises'
 import path from 'node:path'
 import type { Run, RunTrigger } from '../src/data/types'
-import { type SkillConfig, promptWithInput } from './config'
+import type { SkillConfig } from './config'
 import { type LoggedRun, openRunLog } from './runLog'
-import { isMissing } from './fs'
+import { isMissing, readIfExists } from './fs'
 import { obsidianLink } from './obsidian'
 import { failedScheduledRuns } from '../src/lib/runs'
 
@@ -37,6 +37,15 @@ const publicRun = (logged: LoggedRun): Run => {
   return run
 }
 
+/**
+ * The prompt claude gets for a run: the skill's prompt, plus the run input on its own line when there is any.
+ * Blank input counts as none, so the result is undefined input.
+ */
+export function promptWithInput(prompt: string, input?: string): { prompt: string; input?: string } {
+  const text = input?.trim()
+  return text ? { prompt: `${prompt}\n\nWork on this: ${text}`, input: text } : { prompt }
+}
+
 /** The folder beside the run log that holds each run's full output, one file per run id. */
 const outputDirFor = (runLog: string) => path.join(path.dirname(runLog), 'run-output')
 
@@ -62,7 +71,8 @@ export async function createSkillRunner(opts: SkillRunnerOptions) {
   const prune = () => pruneOutput(outputDir).catch((e) => console.warn(`Could not delete old run output: ${(e as Error).message}`))
   await prune()
   // Run ids are UUIDs the runner made. Anything else names no output file, and can't climb out of the folder.
-  const outputFile = (runId: string) => (/^[\w-]+$/.test(runId) ? path.join(outputDir, `${runId}.log`) : undefined)
+  const outputPath = (runId: string) => path.join(outputDir, `${runId}.log`)
+  const outputFile = (runId: string) => (/^[\w-]+$/.test(runId) ? outputPath(runId) : undefined)
   const hasOutput = async (runId: string) => {
     const file = outputFile(runId)
     if (!file) return false
@@ -124,13 +134,7 @@ export async function createSkillRunner(opts: SkillRunnerOptions) {
     /** A run's full output, or undefined when it has no output file (a terminal run, a run older than 30 days). */
     async runOutput(runId: string): Promise<string | undefined> {
       const file = outputFile(runId)
-      if (!file) return undefined
-      try {
-        return await readFile(file, 'utf8')
-      } catch (err) {
-        if (isMissing(err)) return undefined
-        throw err
-      }
+      return file && readIfExists(file)
     },
 
     /** Starts a run from a click. input says what the run works on. */
@@ -218,7 +222,7 @@ export async function createSkillRunner(opts: SkillRunnerOptions) {
       })())
     void prune()
     // Every readable line goes to the run's output file as it arrives.
-    const output = createWriteStream(path.join(outputDir, `${run.id}.log`))
+    const output = createWriteStream(outputPath(run.id))
     output.on('error', (e) => console.warn(`Could not write the output of run ${run.id}: ${e.message}`))
     const progress = new Progress(vaultPath, (line) => output.write(line + '\n'))
     child.stdout.setEncoding('utf8').on('data', (chunk: string) => progress.stdout(chunk))

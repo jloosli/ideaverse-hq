@@ -54,7 +54,7 @@ export function RunList({ runs, label }: { runs: Run[]; label?: (skillId: string
                 note <ArrowUpRight className="size-3.5" />
               </a>
             )}
-            {r.logLink && r.status !== 'running' && (
+            {r.logLink && r.status === 'failed' && (
               <a href={r.logLink} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1 text-muted-foreground hover:text-foreground">
                 full log <ArrowUpRight className="size-3.5" />
               </a>

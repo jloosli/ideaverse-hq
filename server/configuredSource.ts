@@ -34,7 +34,7 @@ export function configuredSource(
       return { ...today, bigThings: things, tasks: counts }
     },
     efforts: base.efforts,
-    meetingPrep: base.meetingPrep,
+    prepNote: base.prepNote,
     skills: list,
     runs: runner.runs,
     runOutput: runner.runOutput,
