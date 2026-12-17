@@ -138,6 +138,12 @@ describe('terminal sessions', async () => {
     expect(s.messages.at(-1)).toEqual({ type: 'exit', code: 0 })
   })
 
+  it('adds the run input to a terminal skill\'s prompt', async () => {
+    const s = open({ skill: 'review', input: 'Weekly standup' })
+    await s.closed
+    expect(s.output()).toContain(`ARGS ${JSON.stringify(["/review what's new\n\nWork on this: Weekly standup"])}`)
+  })
+
   it('refuses a skill that runs in the background or does not exist', async () => {
     for (const skill of ['daily', 'no-such-skill']) {
       const s = open({ skill })

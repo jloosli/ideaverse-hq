@@ -126,6 +126,10 @@ metadata:
 
 The block sits under `metadata` because skill tooling, such as skill-creator's validator, rejects unknown top-level keys. A skill with a bad block is left out, and the server logs a warning naming the file and key.
 
+### Run input
+
+A run can take one piece of free text saying what to work on, such as one meeting or one task. HQ adds it to the end of the prompt on its own line as `Work on this: <input>`, for both `background` and `terminal` skills. `POST /api/skills/<id>/run` takes it as `{"input": "<text>"}`; the body is optional. The run log keeps the input, and Recent runs and the skill's history show it beside the run. Blank input counts as none.
+
 ### Run a skill on a schedule
 
 macOS runs scheduled skills through launchd, whether HQ is open or not. A scheduled run goes in the same run log as a click, so it shows in Recent runs, marked with an alarm clock. If a skill's latest scheduled run failed, Today shows it until a later run of that skill succeeds.

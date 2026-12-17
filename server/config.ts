@@ -30,6 +30,15 @@ export const localConfigFile = {
 export type SkillConfig = Omit<Skill, 'pinned'> & { prompt: string; allowedTools?: string[] }
 
 /** The part of a skill the browser sees. Prompts and tool lists stay on the server. */
+/**
+ * The prompt claude gets for a run: the skill's prompt, plus the run input on its own line when there is any.
+ * Blank input counts as none, so the result is undefined input.
+ */
+export function promptWithInput(prompt: string, input?: string): { prompt: string; input?: string } {
+  const text = input?.trim()
+  return text ? { prompt: `${prompt}\n\nWork on this: ${text}`, input: text } : { prompt }
+}
+
 export const toPublicSkill = ({ id, label, description, mode, schedule }: SkillConfig, pinned: boolean): Skill =>
   schedule ? { id, label, description, mode, pinned, schedule } : { id, label, description, mode, pinned }
 

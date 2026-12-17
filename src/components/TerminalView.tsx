@@ -7,6 +7,8 @@ export type TerminalSession = {
   title: string
   /** The terminal skill it runs; none for a plain shell. */
   skillId?: string
+  /** What the skill works on, added to its prompt. */
+  input?: string
   ended: boolean
 }
 
@@ -50,7 +52,7 @@ export function TerminalView({ sessions, activeId, visible, onSelect, onNew, onC
         </div>
       )}
       {sessions.map((s) => (
-        <TerminalPane key={s.id} skillId={s.skillId} active={visible && s.id === activeId} onEnd={() => onEnd(s.id)} />
+        <TerminalPane key={s.id} skillId={s.skillId} input={s.input} active={visible && s.id === activeId} onEnd={() => onEnd(s.id)} />
       ))}
     </main>
   )

@@ -18,7 +18,7 @@ export const RunStatusIcon = ({ status }: { status: Run['status'] }) => (
   </>
 )
 
-/** Runs newest first, each with its time and the note it wrote. A failed run shows its last lines, open until hidden, and a link to its full log. label names the skill when the list mixes skills. */
+/** Runs newest first, each with its time, its input, and the note it wrote. A failed run shows its last lines, open until hidden, and a link to its full log. label names the skill when the list mixes skills. */
 export function RunList({ runs, label }: { runs: Run[]; label?: (skillId: string) => string }) {
   const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set())
   const toggle = (id: string) =>
@@ -34,6 +34,11 @@ export function RunList({ runs, label }: { runs: Run[]; label?: (skillId: string
           <div className="flex items-center gap-3 text-sm">
             <RunStatusIcon status={r.status} />
             {label && <span className="flex-1">{label(r.skillId)}</span>}
+            {r.input && (
+              <span title={r.input} className="max-w-64 min-w-0 truncate text-muted-foreground">
+                {r.input}
+              </span>
+            )}
             {r.trigger === 'schedule' && (
               <span title="Started by its schedule" className="text-muted-foreground">
                 <AlarmClock aria-hidden className="size-3.5" />

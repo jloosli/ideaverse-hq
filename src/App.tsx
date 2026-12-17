@@ -43,9 +43,9 @@ export default function App() {
     return () => clearInterval(t)
   }, [])
 
-  const startSession = (title: string, skillId?: string) => {
+  const startSession = (title: string, skillId?: string, input?: string) => {
     const id = crypto.randomUUID()
-    setSessions((list) => [...list, { id, title, skillId, ended: false }])
+    setSessions((list) => [...list, { id, title, skillId, input, ended: false }])
     setActiveSession(id)
     setView('terminal')
   }
@@ -112,11 +112,12 @@ export default function App() {
     }
   }
 
-  const run = async (skill: Skill) => {
+  // input: what the run works on, added to the skill's prompt.
+  const run = async (skill: Skill, input?: string) => {
     setNotice(null)
     try {
-      if (skill.mode === 'terminal') return startSession(skill.label, skill.id)
-      await source.runSkill(skill.id)
+      if (skill.mode === 'terminal') return startSession(skill.label, skill.id, input)
+      await source.runSkill(skill.id, input)
       await refreshRuns()
     } catch (err) {
       setNotice({ text: `Couldn't run ${skill.label}: ${err instanceof Error ? err.message : String(err)}. Is the server running?`, kind: 'error' })

@@ -48,6 +48,16 @@ describe('server app', () => {
     expect(typeof run.id).toBe('string')
   })
 
+  it('POST /api/skills/:id/run passes the run input from the body', async () => {
+    const skillId = (await sampleSource.skills()).find((s) => s.mode === 'background')!.id
+    const post = (body: string) => app.request(`/api/skills/${skillId}/run`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body })
+    const res = await post(JSON.stringify({ input: 'Weekly standup' }))
+    expect(res.status).toBe(200)
+    expect(await res.json()).toMatchObject({ skillId, status: 'running', input: 'Weekly standup' })
+    expect((await post(JSON.stringify({ input: 42 }))).status).toBe(400)
+    expect((await post('not json')).status).toBe(400)
+  })
+
   it('runs only background skills with POST /api/skills/:id/run', async () => {
     const terminal = (await sampleSource.skills()).find((s) => s.mode === 'terminal')!
     expect((await app.request(`/api/skills/${terminal.id}/run`, { method: 'POST' })).status).toBe(400)

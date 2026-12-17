@@ -4,7 +4,7 @@ import { createWriteStream, type WriteStream } from 'node:fs'
 import { mkdir, readFile, readdir, realpath, rm, stat } from 'node:fs/promises'
 import path from 'node:path'
 import type { Run, RunTrigger } from '../src/data/types'
-import type { SkillConfig } from './config'
+import { type SkillConfig, promptWithInput } from './config'
 import { type LoggedRun, openRunLog } from './runLog'
 import { isMissing } from './fs'
 import { obsidianLink } from './obsidian'
@@ -133,9 +133,13 @@ export async function createSkillRunner(opts: SkillRunnerOptions) {
       }
     },
 
-    runSkill: async (skillId: string, trigger: RunTrigger = 'click'): Promise<Run> => (await start(skillId, trigger)).run,
+    /** Starts a run from a click. input says what the run works on. */
+    runSkill: async (skillId: string, input?: string): Promise<Run> => (await start(skillId, { input })).run,
 
-    /** Starts a run of the skill, or returns the run of it already going in this or another process, with started false. */
+    /**
+     * Starts a run of the skill, or returns the run of it already going in this or another process, with started false.
+     * A run already going keeps its own input.
+     */
     start,
 
     /** The run once it has ended, with its exit code. Only for a run this runner started. */
@@ -147,7 +151,7 @@ export async function createSkillRunner(opts: SkillRunnerOptions) {
     },
   }
 
-  async function start(skillId: string, trigger: RunTrigger = 'click'): Promise<{ run: Run; started: boolean }> {
+  async function start(skillId: string, { trigger = 'click', input }: { trigger?: RunTrigger; input?: string } = {}): Promise<{ run: Run; started: boolean }> {
     if (stopping) throw new Error('HQ is shutting down')
     const existing = running.get(skillId) ?? (await runningElsewhere(skillId))
     if (existing) return { run: publicRun(existing), started: false }
@@ -161,7 +165,9 @@ export async function createSkillRunner(opts: SkillRunnerOptions) {
     const started = running.get(skillId) ?? elsewhere
     if (started) return { run: publicRun(started), started: false }
 
+    const prompt = promptWithInput(skill.prompt, input)
     const run: LoggedRun = { id: randomUUID(), skillId, status: 'running', trigger, startedAt: new Date().toISOString(), pid: process.pid }
+    if (prompt.input !== undefined) run.input = prompt.input
     running.set(skillId, run)
     try {
       await log.save(run)
@@ -178,7 +184,7 @@ export async function createSkillRunner(opts: SkillRunnerOptions) {
 
     const [program, ...lead] = opts.command
     // dontAsk denies any tool not in allowedTools, whatever the user's default permission mode is.
-    const args = [...lead, '-p', skill.prompt, '--output-format', 'stream-json', '--verbose', '--permission-mode', 'dontAsk']
+    const args = [...lead, '-p', prompt.prompt, '--output-format', 'stream-json', '--verbose', '--permission-mode', 'dontAsk']
     if (skill.allowedTools?.length) args.push('--allowedTools', ...skill.allowedTools)
     // No shell: the prompt and tool list go to claude as plain arguments.
     // detached: claude leads its own process group, which holds the tools it starts. Stopping signals the whole group.

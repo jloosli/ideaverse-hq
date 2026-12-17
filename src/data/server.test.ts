@@ -27,6 +27,11 @@ describe('server source', () => {
     expect(calls.at(-1)).toBe(`POST /api/skills/${skillId}/run`)
   })
 
+  it('sends the run input in the body', async () => {
+    const skillId = (await sampleSource.skills()).find((s) => s.mode === 'background')!.id
+    expect(await source.runSkill(skillId, 'Weekly standup')).toMatchObject({ skillId, input: 'Weekly standup' })
+  })
+
   it('pins a skill with POST /api/skills/:id/pin', async () => {
     const skill = (await sampleSource.skills()).find((s) => !s.pinned)!
     expect(await source.pinSkill(skill.id, true)).toMatchObject({ id: skill.id, pinned: true })

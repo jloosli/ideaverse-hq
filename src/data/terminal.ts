@@ -7,13 +7,14 @@ export async function terminalToken(): Promise<string> {
   return ((await res.json()) as { token: string }).token
 }
 
-/** A WebSocket for a new session: a shell in the vault, or claude running a terminal skill. */
-export function terminalSocket(token: string, { skillId, cols, rows }: { skillId?: string; cols: number; rows: number }): WebSocket {
+/** A WebSocket for a new session: a shell in the vault, or claude running a terminal skill, with input added to its prompt. */
+export function terminalSocket(token: string, { skillId, input, cols, rows }: { skillId?: string; input?: string; cols: number; rows: number }): WebSocket {
   const url = new URL('/api/terminal', location.href)
   url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:'
   url.searchParams.set('token', token)
   url.searchParams.set('cols', String(cols))
   url.searchParams.set('rows', String(rows))
   if (skillId) url.searchParams.set('skill', skillId)
+  if (skillId && input) url.searchParams.set('input', input)
   return new WebSocket(url)
 }
